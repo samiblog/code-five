@@ -19,6 +19,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -33,8 +34,13 @@ const val LINE_HEIGHT = 1.4f
 private const val MAX_CODE_SP = 15f
 private const val MIN_CODE_SP = 9f
 
-fun codeStyle(size: TextUnit) =
-    TextStyle(fontFamily = FontFamily.Monospace, fontSize = size, lineHeight = size * LINE_HEIGHT)
+/** 한글이 섞인 줄은 글꼴이 달라 더 높아지므로, 줄 높이를 똑같이 고정한다. */
+fun codeStyle(size: TextUnit) = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontSize = size,
+    lineHeight = size * LINE_HEIGHT,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+)
 
 /**
  * 가장 긴 줄이 [width] 안에 들어가는 글자 크기. 코드가 옆으로 잘리지 않게 하는 핵심이다.
