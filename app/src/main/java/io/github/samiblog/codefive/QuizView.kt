@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -101,9 +102,11 @@ fun QuizScreen(model: StudyModel, wide: Boolean) {
             if (wide) {
                 Row(Modifier.weight(1f).padding(top = 12.dp), Arrangement.spacedBy(EDGE)) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Question(quiz, card, answered) }
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        Options(quiz, choices, run.picked, false) { model.answer(it) }
+                    // 두 손으로 들어도 엄지가 닿게 보기를 아래에 붙인다.
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.Bottom) {
                         if (answered) Verdict(quiz, choices, run.picked)
+                        Spacer(Modifier.height(8.dp))
+                        Options(quiz, choices, run.picked, false) { model.answer(it) }
                     }
                 }
             } else {
