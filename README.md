@@ -30,7 +30,7 @@ KOTLIN_LIB=폴더 python3 tools/check_claims.py
 JDK 21과 안드로이드 SDK가 있으면 됩니다.
 
 ```
-./gradlew testReleaseUnitTest assembleRelease
+./gradlew testDebugUnitTest assembleRelease
 ```
 
 서명 키는 저장소에 넣지 않습니다. 환경 변수 `CODE_FIVE_SIGNING`에 `storeFile`, `storePassword`, `keyAlias`를 적은 속성 파일의 경로를 넣으면 서명된 APK가 나오고, 없으면 서명하지 않은 APK가 나옵니다. 같은 키로 서명하고 `-PversionCode=숫자`를 올려야 학습 기록을 지키면서 덮어 설치할 수 있습니다.
