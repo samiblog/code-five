@@ -32,6 +32,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 val EDGE = 12.dp
@@ -149,14 +150,15 @@ fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () 
             .clickable(role = Role.RadioButton, onClick = onClick)
             .semantics { selected = on }
             .heightIn(min = 44.dp)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         Alignment.Center,
     ) {
         Text(
             label,
             color = if (on) scheme.onPrimary else scheme.onSecondaryContainer,
             style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
         )
     }
 }
