@@ -30,6 +30,8 @@ jobs:
         env: { KOTLIN_LIB: "${{ runner.temp }}/kotlin" }
   app:
     name: 앱 시험과 빌드
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -37,14 +39,13 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v5
+      - run: mkdir out
       - run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease -PversionCode=1
-      - run: cp app/build/outputs/apk/release/*.apk $RUNNER_TEMP/code-five-1.apk
+      - run: cp app/build/outputs/apk/release/*.apk out/code-five-1.apk
       # 덮어 설치를 시험할 다음 판. 버전 번호만 다르다.
       - run: ./gradlew --no-daemon assembleRelease -PversionCode=2
-      - run: cp app/build/outputs/apk/release/*.apk $RUNNER_TEMP/code-five-2.apk
+      - run: cp app/build/outputs/apk/release/*.apk out/code-five-2.apk
       # 서명하지 않은 APK. 이대로는 폰에 설치되지 않는다.
-      - uses: actions/upload-artifact@v5
-        with:
-          name: code-five-unsigned
-          path: ${{ runner.temp }}/code-five-*.apk
-          retention-days: 7
+      - if: github.event_name == 'push'
+        run: tools/push_branch.sh out build-unsigned
+        env: { GH_TOKEN: "${{ github.token }}" }

@@ -10,3 +10,6 @@ local.properties
 *.p12
 signing.properties
 __pycache__/
+/out/
+/apks/
+/shots/

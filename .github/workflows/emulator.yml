@@ -1,0 +1,47 @@
+name: 에뮬레이터 시험
+# 서명한 APK를 올린 브랜치를 받아, 폴드 5의 두 화면 크기로 시험한다.
+on:
+  workflow_dispatch:
+    inputs:
+      apks:
+        description: code-five-1.apk과 code-five-2.apk이 있는 브랜치
+        required: true
+      api:
+        description: 안드로이드 API 단계
+        default: "36"
+permissions:
+  contents: write
+jobs:
+  test:
+    name: API ${{ inputs.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { ref: "${{ inputs.apks }}", path: apks }
+      - name: 서명 확인
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          for f in apks/code-five-1.apk apks/code-five-2.apk; do
+            $BT/apksigner verify --verbose --print-certs $f
+            $BT/zipalign -c -P 16 4 $f
+            $BT/aapt2 dump badging $f | grep -E '^package|Sdk|permission|application-label:'
+          done
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: python3 tools/emulator_test.py apks/code-five-1.apk apks/code-five-2.apk shots
+      - if: always()
+        run: tools/push_branch.sh shots shots-${{ inputs.api }}
+        env: { GH_TOKEN: "${{ github.token }}" }
