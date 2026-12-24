@@ -13,7 +13,10 @@ permissions:
   contents: write
 jobs:
   test:
-    name: API ${{ inputs.api }}
+    name: API ${{ inputs.api }} ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix: { part: [use, cover, inner] }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -41,7 +44,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          script: python3 tools/emulator_test.py apks/old.apk apks/new.apk shots
-      - if: always()
-        run: tools/push_branch.sh shots shots-${{ inputs.api }}
+          script: python3 tools/emulator_test.py apks/old.apk apks/new.apk shots ${{ matrix.part }}
+      - if: failure() || inputs.api == '36'
+        run: tools/push_branch.sh shots shots-${{ inputs.api }}-${{ matrix.part }}
         env: { GH_TOKEN: "${{ github.token }}" }
