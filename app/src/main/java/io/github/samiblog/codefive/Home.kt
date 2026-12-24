@@ -190,7 +190,7 @@ private fun TopicRow(topic: String, count: Int, open: Boolean, canToggle: Boolea
             .padding(top = 8.dp)
             .clip(PANEL)
             .background(LocalCodeColors.current.background)
-            .clickable(canToggle, if (open) "접기" else "펼치기", Role.Button, onToggle)
+            .clickable(enabled = canToggle, onClickLabel = if (open) "접기" else "펼치기", role = Role.Button, onClick = onToggle)
             .heightIn(min = 52.dp)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

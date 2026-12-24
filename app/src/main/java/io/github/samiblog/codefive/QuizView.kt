@@ -198,7 +198,7 @@ private fun Option(quiz: Quiz, text: String, mine: Boolean, answered: Boolean, m
         modifier
             .clip(RoundedCornerShape(12.dp))
             .background(if (right) colors.answer else if (mine) colors.wrong else colors.background)
-            .clickable(!answered, role = Role.Button, onClick = onPick)
+            .clickable(enabled = !answered, role = Role.Button, onClick = onPick)
             .heightIn(min = 50.dp)
             .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
