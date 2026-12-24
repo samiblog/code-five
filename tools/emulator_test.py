@@ -84,6 +84,12 @@ def inside(seen):
     need(all(b[0] >= 0 and b[2] <= size[0] for _, b in seen), "글이 화면 옆으로 넘침")
 
 
+def unwrapped(seen, codes, pad, what):
+    """코드가 줄바꿈되지 않았는지: 한 줄의 높이가 언어마다 같아야 한다."""
+    h = [(b[3] - b[1] - pad) / (t.count("\n") + 1) for t, b in seen if t in codes]
+    need(len(h) > 0 and max(h) - min(h) < 3, f"{what} 줄바꿈 없음 {h}")
+
+
 def browse_all(name, wide):
     tap(f"1. {CARDS[0]['title']}")
     pinned = 0
@@ -93,22 +99,28 @@ def browse_all(name, wide):
         texts = [t for t, _ in seen]
         inside(seen)
         shot(f"{name}-{card['번호'].zfill(2)}")
+        if wide:
+            codes = [v["code"].replace("\t", "    ") for v in card["langs"].values()]
+            unwrapped(seen, codes, 20 * DENSITY / 160, f"{card['번호']}번 코드")
+        else:
+            unwrapped(seen, [v["key"] for v in card["langs"].values()], 0, f"{card['번호']}번 핵심")
         for i, (lang, v) in enumerate(card["langs"].items()):
             if not wide:
                 need(v["key"] in texts, f"{card['번호']}번 {lang} 핵심 줄")
                 continue
             code = v["code"].replace("\t", "    ")
             if code not in texts:
-                pinned += i == 1
+                pinned += i == 2
                 tap(lang)
                 time.sleep(0.8)
                 seen = nodes()
                 inside(seen)
+                unwrapped(seen, codes, 20 * DENSITY / 160, f"{card['번호']}번 {lang}")
                 need(code in [t for t, _ in seen], f"{card['번호']}번 {lang} 코드 전체")
         if card is not CARDS[-1]:
             tap("다음 카드")
     tap("처음으로")
-    ok(f"비행기 모드, {name}: 카드 20장이 모두 보이고 화면 밖으로 나간 글이 없음"
+    ok(f"비행기 모드, {name}: 카드 20장이 모두 보이고 잘리거나 줄바꿈된 코드가 없음"
        + (f" (Python 고정 {pinned}장)" if wide else ""))
 
 

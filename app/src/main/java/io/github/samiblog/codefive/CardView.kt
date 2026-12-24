@@ -37,7 +37,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -48,8 +47,11 @@ import kotlinx.coroutines.launch
 val WIDE = 600.dp
 private val GAP = 12.dp
 
-/** 안드로이드 14부터 한글을 낱말 단위로 줄바꿈한다. 그 전 판에서는 글자 단위로 바뀐다. */
-private val WORDS = LineBreak.Heading
+private val HANGUL_PAIR = Regex("(?<=[가-힣])(?=[가-힣])")
+private const val JOINER = "\u2060"
+
+/** 한글 낱말이 줄 끝에서 쪼개지지 않게, 글자 사이에 보이지 않는 이음표를 넣는다. */
+private fun keepWords(text: String) = text.replace(HANGUL_PAIR, JOINER)
 
 /**
  * 카드 한 장. [wide]가 아니면 핵심 다섯 줄, 맞으면 다섯 언어의 코드 전체를 그린다.
@@ -226,10 +228,10 @@ private fun LangPager(
 private fun CardHead(card: Card) {
     Text(card.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Text(
-        card.task,
+        keepWords(card.task),
         Modifier.padding(top = 2.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium.copy(lineBreak = WORDS),
+        style = MaterialTheme.typography.bodyMedium,
     )
 }
 
@@ -252,7 +254,7 @@ private fun Notes(card: Card) {
                 append(inlineCode(note.body))
             },
             Modifier.padding(bottom = 10.dp),
-            style = MaterialTheme.typography.bodyMedium.copy(lineBreak = WORDS),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -276,7 +278,9 @@ private fun inlineCode(text: String) = buildAnnotatedString {
         if (i % 2 == 1) {
             withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = background)) { append(part) }
         } else {
-            append(part)
+            // 코드 바로 뒤의 조사도 떨어지지 않게 잇는다.
+            if (i > 0 && part.isNotEmpty() && part[0] in '가'..'힣') append(JOINER)
+            append(keepWords(part))
         }
     }
 }

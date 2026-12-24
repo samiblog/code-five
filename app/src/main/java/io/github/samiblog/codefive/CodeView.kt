@@ -31,7 +31,7 @@ enum class Mask { NONE, HIDDEN, ANSWER }
 val CODE_PADDING = 10.dp
 const val LINE_HEIGHT = 1.4f
 private const val MAX_CODE_SP = 15f
-private const val MIN_CODE_SP = 10f
+private const val MIN_CODE_SP = 9f
 
 fun codeStyle(size: TextUnit) =
     TextStyle(fontFamily = FontFamily.Monospace, fontSize = size, lineHeight = size * LINE_HEIGHT)
@@ -46,11 +46,13 @@ fun fittedCodeSize(texts: List<String>, width: Dp): TextUnit {
     val density = LocalDensity.current
     return remember(texts, width, density) {
         val room = with(density) { (width - CODE_PADDING * 2).toPx() } - 1f
-        val widest = texts.maxOf {
-            measurer.measure(it, codeStyle(MAX_CODE_SP.sp), softWrap = false).size.width
+        val widest = { size: Float ->
+            texts.maxOf { measurer.measure(it, codeStyle(size.sp), softWrap = false).size.width }
         }
-        // 0.25 단위로 내림해서 글자 폭의 반올림 때문에 넘치지 않게 한다.
-        val size = if (widest <= room) MAX_CODE_SP else kotlin.math.floor(MAX_CODE_SP * room / widest * 4) / 4
+        // 한글과 영문의 폭은 글자 크기에 꼭 비례하지 않아서, 줄인 크기로 다시 재며 맞춘다.
+        var size = minOf(MAX_CODE_SP, MAX_CODE_SP * room / widest(MAX_CODE_SP))
+        size = kotlin.math.floor(size * 4) / 4
+        while (size > MIN_CODE_SP && widest(size) > room) size -= 0.25f
         size.coerceAtLeast(MIN_CODE_SP).sp
     }
 }
