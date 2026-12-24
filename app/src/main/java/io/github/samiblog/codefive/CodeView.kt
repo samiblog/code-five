@@ -102,11 +102,11 @@ fun LangLabel(lang: Lang, modifier: Modifier = Modifier) {
 
 /** 언어 이름과 코드 전체 */
 @Composable
-fun CodeBlock(lang: Lang, sample: Sample, size: TextUnit, mask: Mask, modifier: Modifier = Modifier) {
+fun CodeBlock(lang: Lang, sample: Sample, size: TextUnit, mask: Mask, modifier: Modifier = Modifier, label: Boolean = true) {
     val colors = LocalCodeColors.current
     val shown = remember(sample) { showCode(sample) }
     Column(modifier.fillMaxWidth()) {
-        LangLabel(lang, Modifier.padding(start = CODE_PADDING, bottom = 4.dp))
+        if (label) LangLabel(lang, Modifier.padding(start = CODE_PADDING, bottom = 4.dp))
         Text(
             codeText(lang, shown, mask, markKey = true),
             Modifier

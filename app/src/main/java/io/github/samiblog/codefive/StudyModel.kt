@@ -15,7 +15,7 @@ enum class Screen { HOME, STUDY, BROWSE, DONE }
 class StudyModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("study", Context.MODE_PRIVATE)
 
-    val cards: List<Card> = app.assets.list("")!!
+    val cards: List<Card> = app.assets.list("").orEmpty()
         .filter { it.endsWith(".md") }
         .map { name -> parseCard(name, app.assets.open(name).bufferedReader().use { it.readText() }) }
         .sortedBy { it.number }

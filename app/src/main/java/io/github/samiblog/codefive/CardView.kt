@@ -37,6 +37,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -46,6 +47,9 @@ import kotlinx.coroutines.launch
 /** 안드로이드의 창 크기 구분에서 600dp부터 넓은 화면으로 본다. 폴드 5를 펼치면 여기에 든다. */
 val WIDE = 600.dp
 private val GAP = 12.dp
+
+/** 안드로이드 14부터 한글을 낱말 단위로 줄바꿈한다. 그 전 판에서는 글자 단위로 바뀐다. */
+private val WORDS = LineBreak.Heading
 
 /**
  * 카드 한 장. [wide]가 아니면 핵심 다섯 줄, 맞으면 다섯 언어의 코드 전체를 그린다.
@@ -211,7 +215,7 @@ private fun LangPager(
             val lang = langs[page]
             val body = if (scroll) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier
             Column(body.padding(top = if (scroll) 8.dp else 0.dp)) {
-                CodeBlock(lang, card.samples.getValue(lang), size, maskOf(lang))
+                CodeBlock(lang, card.samples.getValue(lang), size, maskOf(lang), label = false)
                 if (scroll) Output(card)
             }
         }
@@ -225,7 +229,7 @@ private fun CardHead(card: Card) {
         card.task,
         Modifier.padding(top = 2.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(lineBreak = WORDS),
     )
 }
 
@@ -248,7 +252,7 @@ private fun Notes(card: Card) {
                 append(inlineCode(note.body))
             },
             Modifier.padding(bottom = 10.dp),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(lineBreak = WORDS),
         )
     }
 }
