@@ -177,6 +177,11 @@ CLAIMS = [
     (18, "groupBy가 없음", D, dart("[1].groupBy((x) => x);"), "fail", "groupBy"),
     (6, "float64에는 빈 값을 못 담음", G, go("var p float64 = nil\nfmt.Println(p)"), "fail", "cannot use nil"),
     (50, "1월이 0", J, "console.log(new Date(2026, 0, 5).getMonth());", "expect", "0"),
+    (51, "g가 없으면 오류", J, 'for (const m of "1".matchAll(/\\d/)) console.log(m);', "fail", "TypeError"),
+    (51, "역따옴표로 감싸면 역슬래시 그대로", G, go("fmt.Println(`\\d`)"), "expect", "\\d"),
+    (51, "따옴표 셋이면 역슬래시 그대로", K, kt('println("""\\d""")'), "expect", "\\d"),
+    (52, "[T]만 적으면 오류", G, "package main\nfunc f[T](x T) {}\nfunc main() { f(1) }", "fail", ""),
+    (52, "다른 값도 실행됨", P, "def f[T](x: list[T]) -> T:\n    return x[-1]\nprint(f((1, 2)))", "expect", "2"),
 ]
 
 jobs = [(f"q{i:02d}", lang, code) for i, (_, _, lang, code, _, _) in enumerate(CLAIMS)]
