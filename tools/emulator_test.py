@@ -87,6 +87,18 @@ def tap(text, area=None):
     time.sleep(0.4)
 
 
+def first_tap(text, then):
+    """앱을 막 깔고 연 뒤의 첫 누르기. 갓 켜진 에뮬레이터는 바빠서 누르기를 흘릴 때가 있어, 그대로면 다시 누른다."""
+    for n in range(4):
+        tap(text)
+        for _ in range(4):
+            if any(t == then for t in texts()):
+                return
+            time.sleep(1)
+        print(f"  ‘{text}’ 다시 누름 {n + 1}", flush=True)
+    fail(f"‘{text}’을 눌러도 ‘{then}’이 나오지 않음")
+
+
 def shot(name):
     (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
@@ -100,6 +112,11 @@ def resize(to):
 
 def launch():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    for _ in range(30):
+        if re.search(rf"mCurrentFocus=.*{APP}/", adb("shell", "dumpsys", "window")):
+            break
+        time.sleep(1)
+    time.sleep(1)
 
 
 def restart():
@@ -127,7 +144,7 @@ def shown_code(v):
 
 
 def open_first_card():
-    tap("카드")
+    first_tap("카드", "없는 기능")
     tap(CARDS[0]["title"])
 
 
@@ -261,7 +278,7 @@ def use():
     # 옛 판에서 한 장을 보고, 두 번째 카드를 보다가 새 판을 덮어 깐다.
     adb("install", OLD)
     launch()
-    tap("시작하기")
+    first_tap("시작하기", "가려 맞히기")
     tap("가려 맞히기")
     tap("JavaScript 답 확인하기")
     tap("알겠음")
@@ -501,7 +518,7 @@ def before_update(apk):
     """앞 판에서 카드 한 장을 외우고 퀴즈 한 문제를 틀린 뒤, 새 판을 덮어 깐다."""
     adb("install", PREV)
     launch()
-    tap("시작하기")
+    first_tap("시작하기", "가려 맞히기")
     tap("가려 맞히기")
     tap("답 확인하기")
     tap("알겠음")
