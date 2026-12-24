@@ -39,8 +39,14 @@ def nodes():
         out = adb("exec-out", "uiautomator", "dump", "/dev/tty", check=False)
         m = re.search(r"<\?xml.*</hierarchy>", out, re.S)
         if m:
-            return [(flat(n.get("text") or n.get("content-desc") or ""), [int(x) for x in re.findall(r"\d+", n.get("bounds"))])
+            seen = [(flat(n.get("text") or n.get("content-desc") or ""), [int(x) for x in re.findall(r"\d+", n.get("bounds"))])
                     for n in ET.fromstring(m[0]).iter("node")]
+            # 느린 에뮬레이터에서 기본 홈 앱이 멈췄다는 창이 뜨면 닫는다. 이 앱이 멈춘 것이면 그대로 두어 시험이 실패한다.
+            stuck = any("Launcher isn't responding" in t for t, _ in seen)
+            button = next((b for t, b in seen if t == "Wait"), None)
+            if not (stuck and button):
+                return seen
+            adb("shell", "input", "tap", str((button[0] + button[2]) // 2), str((button[1] + button[3]) // 2))
         time.sleep(1)
     sys.exit("화면을 읽지 못함")
 
