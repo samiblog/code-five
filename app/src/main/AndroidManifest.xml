@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 인터넷 권한이 없다. 카드는 모두 앱 안에 있고, 학습 기록은 이 폰에만 남는다. -->
+<!-- 인터넷 권한은 공개 저장소에서 새 카드를 받는 데만 쓴다. 학습 기록은 이 폰에만 남는다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_backup"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:usesCleartextTraffic="${cleartext}"
         android:theme="@style/Theme.CodeFive">
         <activity
             android:name=".MainActivity"

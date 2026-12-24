@@ -1,19 +1,24 @@
-"""서명한 APK 두 개(폰에 깔린 옛 판, 새 판)를 에뮬레이터에 깔고 판마다 지킬 기준을 확인한다.
+"""서명한 APK들을 에뮬레이터에 깔고 판마다 지킬 기준을 확인한다.
 
-쓰는 법: python tools/emulator_test.py 옛판.apk 새판.apk 화면을-담을-폴더 갈래
-갈래는 use(덮어 설치, 복습, 퀴즈), cover(접은 화면), inner(펼친 화면) 가운데 하나다.
-옛 판은 0.1.1이어야 한다. 폴드 5의 두 화면 크기를 흉내 내므로, 실제 접힘 동작은 폰에서 따로 봐야 한다.
+쓰는 법: python tools/emulator_test.py APK-폴더 화면을-담을-폴더 갈래
+폴더에는 old.apk(0.1.1), prev.apk(바로 앞 판), new.apk(새 판), trial.apk(새 판과 같고 카드만 이 컴퓨터에서 받는다)가 있어야 한다.
+갈래: use(덮어 설치, 복습, 퀴즈), cover(접은 화면), inner(펼친 화면), update(끊기거나 망가진 카드 받기), live(GitHub에서 진짜로 받기)
+폴드 5의 두 화면 크기를 흉내 내므로, 실제 접힘 동작은 폰에서 따로 봐야 한다.
 """
+import http.server
 import re
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import bundle_cards
 import cardlib as c
 
-OLD, NEW, SHOTS, PART = sys.argv[1], sys.argv[2], Path(sys.argv[3]), sys.argv[4]
+APKS, SHOTS, PART = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+OLD, PREV, NEW, TRIAL = (str(APKS / f"{n}.apk") for n in ("old", "prev", "new", "trial"))
 APP = "io.github.samiblog.codefive"
 COVER, INNER, DENSITY = (904, 2316), (1812, 2176), 420
 CARDS = c.all_cards()
@@ -263,8 +268,9 @@ def use():
     wait("2 / 3")
     adb("install", "-r", NEW)
     code = int(re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", APP))[1])
-    need(code >= 2, f"새 판이 깔려야 함: {code}")
-    need("android.permission.INTERNET" not in adb("shell", "dumpsys", "package", APP), "인터넷 권한이 없어야 함")
+    need(code >= 3, f"새 판이 깔려야 함: {code}")
+    asked = set(re.findall(r"(android\.permission\.\w+)", adb("shell", "dumpsys", "package", APP)))
+    need(asked == {"android.permission.INTERNET"}, f"권한은 인터넷 하나여야 함: {asked}")
     launch()
     wait("이어 보기")
     wait("보던 카드가 2장 남아 있습니다.")
@@ -415,6 +421,255 @@ def healthy():
     ok("앱이 멈추거나 저절로 꺼진 기록이 없음")
 
 
-{"use": use, "cover": cover, "inner": inner}[PART]()
+MODE = {"now": "down", "hits": 0, "done": 0}
+
+
+class Cards(http.server.BaseHTTPRequestHandler):
+    """카드를 내보내는 흉내를 낸다. MODE["now"]에 따라 끊거나, 멈추거나, 망가진 것을 준다."""
+
+    def do_GET(self):
+        kind, body = MODE["now"], MODE.get("body", b"")
+        MODE["hits"] += 1
+        if kind == "error":
+            self.send_error(503)
+        else:
+            if kind == "slow":
+                time.sleep(8)
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body[: len(body) // 2] if kind in ("cut", "stall") else body)
+                self.wfile.flush()
+                if kind == "stall":
+                    time.sleep(15)
+            except OSError:
+                pass
+        self.close_connection = True
+        MODE["done"] += 1
+
+    def log_message(self, *args):
+        pass
+
+
+def bundle(version, change=lambda body: body, extra=()):
+    """지금 카드로 판 번호가 [version]인 묶음을 만든다. change로 내용을 바꾸고, sha256은 다시 맞춘다."""
+    text = bundle_cards.build()
+    body = text[: text.rindex("sha256 ")]
+    body = re.sub(r"^version .*$", f"version {version}", body, count=1, flags=re.M)
+    body = re.sub(r"^date .*$", "date 2026-12-31", body, count=1, flags=re.M)
+    body = re.sub(r"^cards .*$", f"cards {len(CARDS) + len(extra)}", body, count=1, flags=re.M) + "".join(extra)
+    body = change(body)
+    return (body + f"sha256 {bundle_cards.hashlib.sha256(body.encode()).hexdigest()}\n").encode()
+
+
+def extra_card(number):
+    first = next(k for k in CARDS if k["번호"] == "1")
+    text = (c.ROOT / "cards" / first["file"]).read_text(encoding="utf-8")
+    return f"==> {number}-trial-{number}.md\n" + text.replace("- 번호: 1\n", f"- 번호: {number}\n").replace(first["title"], f"시험 카드 {number}", 1)
+
+
+def airplane(on):
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable" if on else "disable")
+    if on:
+        time.sleep(2)
+        return
+    for _ in range(40):
+        if "1 received" in adb("shell", "ping", "-c", "1", "-W", "1", "10.0.2.2", check=False):
+            time.sleep(3)
+            return
+        time.sleep(1)
+    fail("에뮬레이터가 인터넷에 이어지지 않음")
+
+
+def look(part, tries=40):
+    for _ in range(tries):
+        if any(part in plain_line(t) for t in texts()):
+            return
+        time.sleep(0.5)
+    fail(f"‘{part}’이 들어간 글이 보이지 않음")
+
+
+def plain_line(text):
+    return text.replace("\u00a0", " ")
+
+
+FAILED = "지금은 확인하지 못했습니다."
+
+
+def before_update(apk):
+    """앞 판에서 카드 한 장을 외우고 퀴즈 한 문제를 틀린 뒤, 새 판을 덮어 깐다."""
+    adb("install", PREV)
+    launch()
+    tap("시작하기")
+    tap("가려 맞히기")
+    tap("답 확인하기")
+    tap("알겠음")
+    wait("2 / 3")
+    tap("나가기")
+    tap("퀴즈")
+    tap("10문제 풀기")
+    solve(1, 10, "오답")
+    tap("다음 문제")
+    wait("2 / 10")
+    adb("install", "-r", apk)
+    launch()
+
+
+def records_kept(total):
+    """앞 판에서 남긴 기록이 모두 그대로인지"""
+    tap("오늘")
+    wait("보던 카드가 2장 남아 있습니다.")
+    tap("카드")
+    wait("3일 뒤 복습")
+    look(f"모두 {total}장입니다")
+    tap("퀴즈")
+    wait("틀린 문제만")
+    look("문제 가운데 1문제를 풀었고, 푼 답의 0%가 맞았습니다")
+    wait("이어 풀기")
+    tap("카드")
+
+
+def ask(kind, body, answer):
+    MODE.update(now=kind, body=body)
+    hits = MODE["hits"]
+    tap("새 카드 확인")
+    look(answer, tries=60)
+    need(kind == "down" or MODE["hits"] > hits, f"{kind}: 앱이 카드를 물어봤어야 함")
+
+
+def update():
+    threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", 8000), Cards).serve_forever, daemon=True).start()
+    total, now = len(CARDS), int((c.ROOT / "cards/version.txt").read_text().split()[0])
+    before_update(TRIAL)
+    records_kept(total)
+    look("확인 전")
+    ask("down", b"", FAILED)
+    records_kept(total)
+    ok("비행기 모드: 앞 판의 기록이 남고, 새 카드를 확인하지 못해도 폰의 카드가 그대로임")
+
+    airplane(False)
+    good = bundle(now + 1)
+    bad = {
+        "반쯤 받다가 끊김": ("cut", good),
+        "반쯤 받다가 멈춤": ("stall", good),
+        "서버 오류": ("error", b""),
+        "와이파이 로그인 화면": ("body", "<html>로그인하세요</html>".encode()),
+        "한 글자가 달라짐": ("body", good.replace("가격".encode(), "가객".encode(), 1)),
+        "앱이 모르는 항목": ("body", bundle(now + 1, lambda b: b.replace("- 가릴 곳: ", "- 새 항목: 값\n- 가릴 곳: ", 1))),
+        "빠진 언어": ("body", bundle(now + 1, lambda b: re.sub(r"## Dart\n.*?(?=## 눈여겨볼)", "", b, count=1, flags=re.S))),
+    }
+    for name, (kind, body) in bad.items():
+        ask(kind, body, FAILED)
+        look(f"모두 {total}장입니다")
+        print("  버림:", name, flush=True)
+    shot("update-failed")
+    restart()
+    records_kept(total)
+    ok(f"끊기거나 망가진 카드 {len(bad)}가지를 모두 버리고, 쓰던 카드와 기록을 지킴")
+
+    ask("body", bundle(now), "이미 가장 새 카드입니다.")
+    ask("body", b"code-five-cards 2\nlater\n", "앱을 새 판으로 설치해야")
+    shot("update-needs-app")
+    restart()
+    records_kept(total)
+    look("앱을 새 판으로 설치해야")
+    ok("이 앱이 못 읽는 새 형식이면 앱을 새로 깔라고 알리고, 쓰던 카드를 지킴")
+
+    # 받는 동안 퀴즈를 풀면 푸는 동안에는 카드가 바뀌지 않고, 나온 뒤에 바뀐다.
+    second = next(k for k in CARDS if k["번호"] == "2")
+    newer = bundle(now + 1, lambda b: b.replace(f"# {second['title']}\n", "# 고친 카드\n", 1), [extra_card(901)])
+    MODE.update(now="slow", body=newer)
+    done = MODE["done"]
+    tap("새 카드 확인")
+    tap("퀴즈")
+    tap("이어 풀기")
+    wait("2 / 10")
+    seen = texts()
+    while MODE["done"] == done:
+        time.sleep(0.5)
+    time.sleep(3)
+    need([t for t in texts() if ":" not in t] == [t for t in seen if ":" not in t], "푸는 동안에는 화면이 바뀌지 않아야 함")
+    solve(2, 10, "정답")
+    tap("나가기")
+    tap("오늘")
+    look("오늘 새 카드 1장을 받고, 1장을 고쳤습니다.")
+    wait("보던 카드가 2장 남아 있습니다.")
+    wait("고친 카드")
+    shot("update-news")
+    tap("카드")
+    look(f"모두 {total + 1}장입니다")
+    look("12월 31일 카드")
+    wait("3일 뒤 복습")
+    shot("update-cards")
+    airplane(True)
+    restart()
+    tap("카드")
+    look(f"모두 {total + 1}장입니다")
+    wait("3일 뒤 복습")
+    tap("퀴즈")
+    look("문제 가운데 2문제를 풀었고, 푼 답의 50%가 맞았습니다")
+    ok("받는 동안에도 풀던 퀴즈가 그대로이고, 나온 뒤에 카드가 바뀌며, 신호 없이 다시 열어도 받은 카드와 기록이 남음")
+
+    # 카드를 보는 동안 받아 두고 앱이 꺼지면, 다음에 열 때 바뀐다. 받는 도중에 꺼져도 괜찮다.
+    airplane(False)
+    tap("카드")
+    MODE.update(now="slow", body=bundle(now + 2, extra=[extra_card(901), extra_card(902)]))
+    done = MODE["done"]
+    tap("새 카드 확인")
+    tap("오늘")
+    tap("이어 보기")
+    wait("2 / 3")
+    while MODE["done"] == done:
+        time.sleep(0.5)
+    time.sleep(3)
+    wait("고친 카드")
+    airplane(True)
+    restart()
+    wait("보던 카드가 2장 남아 있습니다.")
+    wait(second["title"])
+    tap("카드")
+    look(f"모두 {total + 2}장입니다")
+    airplane(False)
+    MODE.update(now="stall", body=bundle(now + 3))
+    tap("새 카드 확인")
+    time.sleep(2)
+    restart()
+    tap("카드")
+    look(f"모두 {total + 2}장입니다")
+    wait("3일 뒤 복습")
+    ok("받아 둔 채 앱이 꺼지면 다음에 열 때 바뀌고, 받는 도중에 꺼지면 쓰던 카드가 남음")
+
+
+def live():
+    """진짜 새 판이 진짜 GitHub에서 새 카드를 받는다. new.apk에는 지금 저장소보다 적은 카드가 들어 있어야 한다."""
+    before_update(NEW)
+    tap("카드")
+    line = next(t for t in texts() if t.startswith("모두 "))
+    had = int(re.search(r"\d+", line)[0])
+    need(had < len(CARDS), f"앱에 담긴 카드 {had}장이 저장소의 {len(CARDS)}장보다 적어야 함")
+    records_kept(had)
+    airplane(False)
+    # 단추를 누르지 않고, 앱을 다시 열기만 해도 받는다.
+    adb("shell", "am", "force-stop", APP)
+    launch()
+    look(f"오늘 새 카드 {len(CARDS) - had}장을 받았습니다.", tries=60)
+    shot("live-news")
+    records_kept(len(CARDS))
+    look("오늘 확인함")
+    shot("live-cards")
+    airplane(True)
+    restart()
+    records_kept(len(CARDS))
+    newest = max(CARDS, key=lambda k: int(k["번호"]))
+    tap(CARDS[0]["title"])
+    for _ in range(CARDS.index(newest)):
+        tap("다음")
+    wait(newest["title"])
+    shot("live-new-card")
+    ok(f"앞 판 위에 깐 새 판이 GitHub에서 새 카드 {len(CARDS) - had}장을 받고, 비행기 모드로 다시 열어도 카드와 기록이 남음")
+
+
+{"use": use, "cover": cover, "inner": inner, "update": update, "live": live}[PART]()
 healthy()
 print(f"\n모두 통과: {len(passed)}가지")

@@ -20,8 +20,10 @@ android {
         applicationId = "io.github.samiblog.codefive"
         minSdk = 26
         targetSdk = 36
-        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 2
-        versionName = "0.2.0"
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 3
+        versionName = "0.3.0"
+        buildConfigField("String", "CARDS_URL", "\"https://raw.githubusercontent.com/samiblog/code-five/cards/v1/cards.txt\"")
+        manifestPlaceholders["cleartext"] = "false"
     }
 
     if (!signing.isEmpty) {
@@ -39,8 +41,17 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release")
         }
+        // 끊긴 내려받기나 망가진 카드를 시험할 때만 쓴다. 카드를 시험용 컴퓨터에서 받는 것 말고는 release와 같다. 나눠 주지 않는다.
+        create("trial") {
+            initWith(getByName("release"))
+            buildConfigField("String", "CARDS_URL", "\"http://10.0.2.2:8000/cards.txt\"")
+            manifestPlaceholders["cleartext"] = "true"
+        }
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     // 카드 마크다운을 그대로 앱 안에 담는다.
     sourceSets["main"].assets.directories.add("../cards")
     dependenciesInfo {

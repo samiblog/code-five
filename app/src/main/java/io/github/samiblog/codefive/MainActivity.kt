@@ -18,5 +18,6 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         model.refreshToday()
+        model.checkQuietly()
     }
 }

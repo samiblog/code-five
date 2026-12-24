@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 @Composable
 fun TabTitle(title: String, detail: String) {
@@ -59,6 +63,9 @@ fun TodayTab(model: StudyModel, wide: Boolean, modifier: Modifier) {
     Column(modifier) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             TabTitle("코드 다섯", summary(model))
+            newsLine(model.checkup, model.today).takeIf { it.isNotEmpty() }?.let {
+                Text(keepWords(it), Modifier.padding(bottom = 12.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+            }
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(EDGE)) {
                     UpNext(model, next, Modifier.weight(1f))
@@ -156,7 +163,10 @@ fun CardsTab(model: StudyModel, wide: Boolean, modifier: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(EDGE),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Column { TabTitle("카드", about(model.filter, among.size)) }
+                Column {
+                    TabTitle("카드", about(model.filter, among.size))
+                    DeckRow(model)
+                }
             }
             for ((topic, cards) in shown) {
                 val open = model.filter != CardFilter.ALL || topic in model.openTopics
@@ -172,6 +182,25 @@ fun CardsTab(model: StudyModel, wide: Boolean, modifier: Modifier) {
         }
         Choices(CardFilter.entries.map { it.label }, model.filter.label, Modifier.padding(vertical = 8.dp)) { label ->
             model.filter = CardFilter.entries.first { it.label == label }
+        }
+    }
+}
+
+/** 카드를 언제 고쳤고 언제 확인했는지. 저절로 확인하므로 단추는 작게 둔다. */
+@Composable
+private fun DeckRow(model: StudyModel) {
+    val zone = ZoneId.systemDefault()
+    val checkedOn = model.checkup.at.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+    val line = deckLine(model.deck, model.checkup, LocalDate.ofEpochDay(model.today), checkedOn)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            keepWords(model.checkResult.ifEmpty { line }),
+            Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        TextButton({ model.checkCards(asked = true) }, enabled = !model.checking) {
+            Text(if (model.checking) "확인하는 중" else "새 카드 확인")
         }
     }
 }

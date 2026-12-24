@@ -14,7 +14,7 @@ class QuizTest {
     private val ids = quizzes.map { it.id }.toSet()
 
     @Test fun `문제를 모두 읽는다`() {
-        assertEquals(171, quizzes.size)
+        assertTrue(quizzes.size >= 171)
         assertEquals(quizzes.size, ids.size)
         for (quiz in quizzes) {
             assertTrue(quiz.id, quiz.ask.isNotEmpty() && quiz.why.isNotEmpty() && quiz.answer.isNotEmpty())
@@ -31,7 +31,7 @@ class QuizTest {
             assertEquals(shown, options(quiz, seed))
         }
         val places = quizzes.filter { it.kind != QuizKind.LACK }.map { options(it, 7).indexOf(it.answer) }
-        for (place in 0..3) assertTrue("정답이 $place 자리에 몰리거나 비지 않는다", places.count { it == place } in 20..60)
+        for (place in 0..3) assertTrue("정답이 $place 자리에 몰리거나 비지 않는다", places.count { it == place } in places.size / 8..places.size * 3 / 8)
     }
 
     @Test fun `빈칸은 답의 길이를 알려 주지 않는다`() {

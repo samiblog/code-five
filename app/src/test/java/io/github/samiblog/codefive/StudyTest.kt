@@ -12,10 +12,10 @@ class StudyTest {
         .map { parseCard(it.name, it.readText()) }.inTopicOrder()
     private val ids = cards.map { it.id }
 
-    @Test fun `카드 50장을 모두 읽고 주제끼리 모은다`() {
-        assertEquals((1..50).toList(), cards.map { it.number }.sorted())
-        assertEquals(50, ids.toSet().size)
-        assertEquals(listOf(10, 11, 10, 4, 4, 7, 2, 2), cards.groupBy { it.topic }.values.map { it.size })
+    @Test fun `카드를 모두 읽고 주제끼리 모은다`() {
+        assertEquals((1..cards.size).toList(), cards.map { it.number }.sorted())
+        assertTrue(cards.size >= 50)
+        assertEquals(cards.size, ids.toSet().size)
         assertEquals(cards.map { it.topic }.distinct().size, cards.zipWithNext().count { (a, b) -> a.topic != b.topic } + 1)
         for (card in cards) {
             assertTrue(card.title.isNotEmpty() && card.task.isNotEmpty() && card.output.isNotEmpty())

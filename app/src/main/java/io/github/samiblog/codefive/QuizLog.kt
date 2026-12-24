@@ -19,6 +19,11 @@ data class QuizRun(
 
 data class QuizLog(val tallies: Map<String, Tally> = emptyMap(), val run: QuizRun? = null)
 
+/** 퀴즈를 낼 범위. 주제 이름이면 그 주제만 낸다. */
+const val SCOPE_ALL = "전체"
+const val SCOPE_SEEN = "본 카드만"
+const val SCOPE_MISSED = "틀린 문제만"
+
 const val QUIZ_PER_RUN = 10
 
 /** ‘모르겠음’을 골랐을 때의 번호 */

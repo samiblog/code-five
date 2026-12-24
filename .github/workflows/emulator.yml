@@ -4,11 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       apks:
-        description: old.apk(폰에 깔린 판)과 new.apk(새 판)이 있는 브랜치
+        description: old.apk(첫 판), prev.apk(바로 앞 판), new.apk(새 판), trial.apk(카드 받기 시험용)가 있는 브랜치
         required: true
       api:
         description: 안드로이드 API 단계
         default: "36"
+      parts:
+        description: 시험할 갈래. live는 cards 브랜치에 new.apk보다 새 카드가 올라가 있을 때만 된다
+        default: '["use", "cover", "inner", "update"]'
 permissions:
   contents: write
 jobs:
@@ -16,7 +19,7 @@ jobs:
     name: API ${{ inputs.api }} ${{ matrix.part }}
     strategy:
       fail-fast: false
-      matrix: { part: [use, cover, inner] }
+      matrix: { part: "${{ fromJSON(inputs.parts) }}" }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -26,7 +29,7 @@ jobs:
       - name: 서명 확인
         run: |
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          for f in apks/old.apk apks/new.apk; do
+          for f in apks/*.apk; do
             $BT/apksigner verify --verbose --print-certs $f
             $BT/zipalign -c -P 16 4 $f
             $BT/aapt2 dump badging $f | grep -E '^package|Sdk|permission|application-label:'
@@ -44,7 +47,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          script: python3 tools/emulator_test.py apks/old.apk apks/new.apk shots ${{ matrix.part }}
+          script: python3 tools/emulator_test.py apks shots ${{ matrix.part }}
       - if: failure() || inputs.api == '36'
         run: tools/push_branch.sh shots shots-${{ inputs.api }}-${{ matrix.part }}
         env: { GH_TOKEN: "${{ github.token }}" }

@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "21" }
       - run: mvn -q -f tools/kotlin-pom.xml dependency:copy-dependencies -DoutputDirectory=$RUNNER_TEMP/kotlin
+      # 이미 내보낸 카드와 견주어, 판 번호를 올리지 않았거나 카드 이름을 없앤 실수를 먼저 잡는다.
+      - run: tools/published.sh published.txt && python tools/bundle_cards.py cards.txt published.txt
       - run: python tools/check_cards.py
         env: { KOTLIN_LIB: "${{ runner.temp }}/kotlin" }
       - run: python tools/check_claims.py
@@ -59,9 +61,36 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v5
       - run: mkdir out
-      - run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
-      - run: cp app/build/outputs/apk/release/*.apk out/code-five.apk
+      - run: python3 tools/bundle_cards.py out-cards/v1/cards.txt
+      # 올릴 카드 묶음을 앱의 코드로 읽어 본다.
+      - run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease assembleTrial
+        env: { CODE_FIVE_BUNDLE: "${{ github.workspace }}/out-cards/v1/cards.txt" }
+      - run: |
+          cp app/build/outputs/apk/release/*.apk out/code-five.apk
+          cp app/build/outputs/apk/trial/*.apk out/trial.apk
+      - uses: actions/upload-artifact@v5
+        with: { name: cards, path: out-cards }
       # 서명하지 않은 APK. 이대로는 폰에 설치되지 않는다.
       - if: github.event_name == 'push'
         run: tools/push_branch.sh out build-unsigned
+        env: { GH_TOKEN: "${{ github.token }}" }
+  publish:
+    name: 확인을 마친 카드 내보내기
+    # 세 가지 확인이 모두 끝난 카드만 앱이 받아 가는 cards 브랜치에 올린다.
+    needs: [cards, quiz, app]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    concurrency: { group: publish-cards }
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with: { name: cards, path: out-cards }
+      - run: |
+          tools/published.sh published.txt
+          python3 tools/bundle_cards.py cards.txt published.txt
+          cmp cards.txt out-cards/v1/cards.txt
+          cmp -s cards.txt published.txt || tools/push_branch.sh out-cards cards
         env: { GH_TOKEN: "${{ github.token }}" }
