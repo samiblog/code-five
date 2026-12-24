@@ -1,0 +1,123 @@
+package io.github.samiblog.codefive
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.times
+
+/** 가림 상태: 그대로 보이기, 가리기, 답을 표시하기 */
+enum class Mask { NONE, HIDDEN, ANSWER }
+
+val CODE_PADDING = 10.dp
+const val LINE_HEIGHT = 1.4f
+private const val MAX_CODE_SP = 15f
+private const val MIN_CODE_SP = 10f
+
+fun codeStyle(size: TextUnit) =
+    TextStyle(fontFamily = FontFamily.Monospace, fontSize = size, lineHeight = size * LINE_HEIGHT)
+
+/**
+ * 가장 긴 줄이 [width] 안에 들어가는 글자 크기. 코드가 옆으로 잘리지 않게 하는 핵심이다.
+ * 가장 작은 크기로도 넘치면 줄을 바꿔 보여 준다.
+ */
+@Composable
+fun fittedCodeSize(texts: List<String>, width: Dp): TextUnit {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(texts, width, density) {
+        val room = with(density) { (width - CODE_PADDING * 2).toPx() } - 1f
+        val widest = texts.maxOf {
+            measurer.measure(it, codeStyle(MAX_CODE_SP.sp), softWrap = false).size.width
+        }
+        // 0.25 단위로 내림해서 글자 폭의 반올림 때문에 넘치지 않게 한다.
+        val size = if (widest <= room) MAX_CODE_SP else kotlin.math.floor(MAX_CODE_SP * room / widest * 4) / 4
+        size.coerceAtLeast(MIN_CODE_SP).sp
+    }
+}
+
+@Composable
+fun codeText(lang: Lang, shown: Shown, mask: Mask, markKey: Boolean): AnnotatedString {
+    val colors = LocalCodeColors.current
+    return remember(lang, shown, mask, markKey, colors) {
+        val hide = shown.hide
+        // 가린 부분은 글자 자체를 빈칸으로 바꿔서, 화면 낭독기로도 답이 새지 않는다.
+        val text = if (mask == Mask.HIDDEN && hide != null) {
+            shown.text.replaceRange(hide, "\u00A0".repeat(hide.last - hide.first + 1))
+        } else {
+            shown.text
+        }
+        buildAnnotatedString {
+            append(text)
+            for (m in highlight(lang, shown.text)) {
+                val color = when (m.tone) {
+                    Tone.KEYWORD -> colors.keyword
+                    Tone.TEXT -> colors.string
+                    Tone.NUMBER -> colors.number
+                }
+                addStyle(SpanStyle(color = color), m.start, m.end)
+            }
+            if (markKey) addStyle(SpanStyle(background = colors.keyLine), shown.key.first, shown.key.last + 1)
+            if (hide != null && mask != Mask.NONE) {
+                val style = if (mask == Mask.HIDDEN) {
+                    SpanStyle(background = colors.cover)
+                } else {
+                    SpanStyle(background = colors.answer, fontWeight = FontWeight.Bold)
+                }
+                addStyle(style, hide.first, hide.last + 1)
+            }
+        }
+    }
+}
+
+@Composable
+fun LangLabel(lang: Lang, modifier: Modifier = Modifier) {
+    Text(
+        lang.label,
+        modifier,
+        color = LocalCodeColors.current.langs.getValue(lang),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+    )
+}
+
+/** 언어 이름과 코드 전체 */
+@Composable
+fun CodeBlock(lang: Lang, sample: Sample, size: TextUnit, mask: Mask, modifier: Modifier = Modifier) {
+    val colors = LocalCodeColors.current
+    val shown = remember(sample) { showCode(sample) }
+    Column(modifier.fillMaxWidth()) {
+        LangLabel(lang, Modifier.padding(start = CODE_PADDING, bottom = 4.dp))
+        Text(
+            codeText(lang, shown, mask, markKey = true),
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.background)
+                .padding(CODE_PADDING),
+            color = colors.text,
+            style = codeStyle(size),
+        )
+    }
+}
+
+fun codeHeight(sample: Sample, lineHeight: Dp): Dp = sample.code.split("\n").size * lineHeight + CODE_PADDING * 2 + 24.dp

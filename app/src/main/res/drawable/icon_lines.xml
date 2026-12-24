@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 다섯 줄의 코드 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#8FC1E8"
+        android:pathData="M35,32h36a2.5,2.5 0,0 1,0 5h-36a2.5,2.5 0,0 1,0 -5z" />
+    <path
+        android:fillColor="#E6C65C"
+        android:pathData="M41,41h24a2.5,2.5 0,0 1,0 5h-24a2.5,2.5 0,0 1,0 -5z" />
+    <path
+        android:fillColor="#C9A2F0"
+        android:pathData="M41,50h32a2.5,2.5 0,0 1,0 5h-32a2.5,2.5 0,0 1,0 -5z" />
+    <path
+        android:fillColor="#6FD3E3"
+        android:pathData="M41,59h18a2.5,2.5 0,0 1,0 5h-18a2.5,2.5 0,0 1,0 -5z" />
+    <path
+        android:fillColor="#F29AA5"
+        android:pathData="M35,68h28a2.5,2.5 0,0 1,0 5h-28a2.5,2.5 0,0 1,0 -5z" />
+</vector>

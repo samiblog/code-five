@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 카드의 Kotlin 코드를 돌릴 컴파일러. 받기: mvn -f tools/kotlin-pom.xml dependency:copy-dependencies -DoutputDirectory=폴더 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.github.samiblog</groupId>
+  <artifactId>code-five-kotlin</artifactId>
+  <version>1</version>
+  <dependencies>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-compiler-embeddable</artifactId>
+      <version>2.5.0</version>
+    </dependency>
+  </dependencies>
+</project>
