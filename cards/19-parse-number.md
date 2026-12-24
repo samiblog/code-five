@@ -113,3 +113,29 @@ void main() {
 - **JavaScript의 함정:** `Number("")`은 `NaN`이 아니라 `0`입니다. `NaN`은 자기 자신과도 같지 않아서 `===` 대신 `Number.isNaN`으로 확인합니다.
 - **비었을 때 대신 쓸 값:** 같은 일을 Kotlin은 `?:`, Dart는 `??`로 씁니다. JavaScript에도 `??`가 있지만 `NaN`은 걸러 주지 않습니다.
 - **예외를 내는 짝:** Kotlin의 `toDouble()`과 Dart의 `double.parse()`는 실패하면 예외를 냅니다.
+
+## 퀴즈
+
+### 빈칸 Kotlin
+
+- 보기: `toDouble()`
+- 보기: `tryParse()`
+- 보기: `toDoubleOrNaN()`
+
+### 빈칸 Dart
+
+- 보기: `parse`
+- 보기: `toDoubleOrNull`
+- 보기: `parseOrNull`
+
+### 출력 JavaScript
+
+```javascript
+console.log(Number(""));
+```
+
+- 답: `0`
+- 보기: `NaN`
+- 보기: `null`
+- 보기: `오류`
+- 풀이: 빈 문자열은 `NaN`이 아니라 `0`이 됩니다.

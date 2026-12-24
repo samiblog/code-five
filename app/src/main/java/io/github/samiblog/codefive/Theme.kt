@@ -20,6 +20,8 @@ class CodeColors(
     val keyLine: Color,
     val cover: Color,
     val answer: Color,
+    val wrong: Color,
+    val lack: Color,
     val langs: Map<Lang, Color>,
 )
 
@@ -32,6 +34,8 @@ private val LightCode = CodeColors(
     keyLine = Color(0xFFFFF0C2),
     cover = Color(0xFF1F5F73),
     answer = Color(0xFFBFE6D2),
+    wrong = Color(0xFFF6CFCB),
+    lack = Color(0xFFFFE0B8),
     langs = mapOf(
         Lang.PYTHON to Color(0xFF2F6690), Lang.JAVASCRIPT to Color(0xFF8A6A00), Lang.KOTLIN to Color(0xFF7A3EB1),
         Lang.GO to Color(0xFF00788A), Lang.DART to Color(0xFFB23A48),
@@ -47,6 +51,8 @@ private val DarkCode = CodeColors(
     keyLine = Color(0xFF3E3A1F),
     cover = Color(0xFF6FB9CF),
     answer = Color(0xFF23533F),
+    wrong = Color(0xFF5E2B2B),
+    lack = Color(0xFF5A4220),
     langs = mapOf(
         Lang.PYTHON to Color(0xFF8FC1E8), Lang.JAVASCRIPT to Color(0xFFE6C65C), Lang.KOTLIN to Color(0xFFC9A2F0),
         Lang.GO to Color(0xFF6FD3E3), Lang.DART to Color(0xFFF29AA5),

@@ -26,7 +26,7 @@ def unquote(text):
 
 
 def read_card(path):
-    card = {"file": path.name, "langs": {}, "notes": []}
+    card = {"file": path.name, "langs": {}, "notes": [], "quiz": []}
     section, fence, buf = None, False, []
     for line in path.read_text(encoding="utf-8").split("\n"):
         if fence:
@@ -34,6 +34,8 @@ def read_card(path):
                 fence = False
                 if section == "출력":
                     card["output"] = "\n".join(buf)
+                elif section == "퀴즈":
+                    card["quiz"][-1]["code"] = "\n".join(buf)
                 else:
                     card["langs"][section] = {"code": "\n".join(buf)}
             else:
@@ -51,6 +53,19 @@ def read_card(path):
             card["langs"][section]["key"] = unquote(line[len("- 핵심: "):])
         elif line.startswith("- 가릴 곳: "):
             card["langs"][section]["hide"] = unquote(line[len("- 가릴 곳: "):])
+        elif line.startswith("- 없음: ") and section in LANGS:
+            card["langs"][section]["lack"] = line[len("- 없음: "):]
+        elif line.startswith("### ") and section == "퀴즈":
+            kind, _, lang = line[4:].partition(" ")
+            if line[4:] == "없는 언어":
+                kind, lang = "없는 언어", ""
+            card["quiz"].append({"kind": kind, "lang": lang, "wrong": []})
+        elif line.startswith("- ") and section == "퀴즈":
+            quiz, (key, value) = card["quiz"][-1], line[2:].split(": ", 1)
+            if key == "보기":
+                quiz["wrong"].append(unquote(value))
+            else:
+                quiz[{"답": "answer", "풀이": "why", "물음": "ask"}[key]] = unquote(value) if key == "답" else value
         elif line.startswith("- ") and section == "눈여겨볼 차이":
             card["notes"].append(line[2:])
         elif line.strip():
@@ -81,6 +96,22 @@ def run(cmd, cwd):
     p = subprocess.run([str(c) for c in cmd], cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=300)
     err = "\n".join(l for l in p.stderr.splitlines() if not l.startswith("Picked up JAVA_TOOL_OPTIONS"))
     return p.returncode, p.stdout.strip(), err
+
+
+def runnable(lang, code):
+    """퀴즈의 Go 코드는 짧게 보이려고 package와 import를 뺐다. 실행할 때만 붙인다."""
+    return f'package main\n\nimport "fmt"\n\n{code}' if lang == "Go" and "package main" not in code else code
+
+
+def run_kotlin(name, code, work):
+    """오류가 날 수도 있는 Kotlin 코드 하나를 따로 컴파일해서 실행한다."""
+    d, cp = Path(work) / name, kotlin_classpath()
+    d.mkdir(parents=True)
+    (d / "Main.kt").write_text(code + "\n", encoding="utf-8")
+    bad, out, err = run([tool("java"), "-XX:TieredStopAtLevel=1", "-cp", cp,
+                         "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect",
+                         "-cp", cp, "-d", d, d / "Main.kt"], d)
+    return (bad, out, err) if bad else run([tool("java"), "-cp", f"{d}{os.pathsep}{cp}", "MainKt"], d)
 
 
 def run_all(jobs, work):

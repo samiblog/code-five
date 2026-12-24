@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       apks:
-        description: code-five-1.apk과 code-five-2.apk이 있는 브랜치
+        description: old.apk(폰에 깔린 판)과 new.apk(새 판)이 있는 브랜치
         required: true
       api:
         description: 안드로이드 API 단계
@@ -23,7 +23,7 @@ jobs:
       - name: 서명 확인
         run: |
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          for f in apks/code-five-1.apk apks/code-five-2.apk; do
+          for f in apks/old.apk apks/new.apk; do
             $BT/apksigner verify --verbose --print-certs $f
             $BT/zipalign -c -P 16 4 $f
             $BT/aapt2 dump badging $f | grep -E '^package|Sdk|permission|application-label:'
@@ -41,7 +41,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          script: python3 tools/emulator_test.py apks/code-five-1.apk apks/code-five-2.apk shots
+          script: python3 tools/emulator_test.py apks/old.apk apks/new.apk shots
       - if: always()
         run: tools/push_branch.sh shots shots-${{ inputs.api }}
         env: { GH_TOKEN: "${{ github.token }}" }

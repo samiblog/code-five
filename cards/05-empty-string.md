@@ -99,3 +99,29 @@ void main() {
 - **조건에 넣을 수 있는 것:** Python과 JavaScript는 문자열을 조건에 바로 넣고, 빈 문자열을 거짓으로 봅니다. Kotlin, Go, Dart의 조건에는 참·거짓 값만 들어갑니다.
 - **괄호 하나 차이:** Kotlin은 `isEmpty()`, Dart는 괄호 없이 `isEmpty`입니다.
 - **빈 목록은 다릅니다:** Python은 빈 목록도 거짓이지만, JavaScript는 빈 배열 `[]`을 참으로 봅니다.
+
+## 퀴즈
+
+### 빈칸 Dart
+
+- 보기: `.isEmpty()`
+- 보기: `== null`
+- 보기: `.length`
+
+### 빈칸 Kotlin
+
+- 보기: `.isEmpty`
+- 보기: `== null`
+- 보기: `.empty()`
+
+### 출력 JavaScript
+
+```javascript
+console.log([] ? "참" : "거짓");
+```
+
+- 답: `참`
+- 보기: `거짓`
+- 보기: `undefined`
+- 보기: `오류`
+- 풀이: JavaScript는 빈 배열을 참으로 봅니다. Python의 빈 목록은 거짓입니다.

@@ -37,6 +37,7 @@ console.log(low, high);
 
 - 핵심: `const [low, high] = lowHigh(prices);`
 - 가릴 곳: `[low, high]`
+- 없음: 돌려주는 값은 하나뿐입니다. 배열 하나로 묶어 돌려주고, 받을 때 풉니다.
 
 ## Kotlin
 
@@ -54,6 +55,7 @@ fun main() {
 
 - 핵심: `val (low, high) = lowHigh(prices)`
 - 가릴 곳: `(low, high)`
+- 없음: 돌려주는 값은 하나뿐입니다. `Pair`로 묶어 돌려주고, 받을 때 풉니다.
 
 ## Go
 
@@ -102,3 +104,30 @@ void main() {
 - **묶는 방법:** Python은 튜플, JavaScript는 배열, Kotlin은 `Pair`, Dart는 레코드 하나로 묶어 돌려줍니다. Go는 묶지 않고 값 두 개를 그대로 돌려줍니다.
 - **나눠 받는 괄호:** Python과 Go는 괄호 없이, JavaScript는 `[ ]`, Kotlin과 Dart는 `( )`로 받습니다.
 - **Go에서 하나만 필요할 때:** 쓰지 않는 변수가 있으면 실행 전에 오류가 나므로 `low, _ := lowHigh(prices)`처럼 `_`로 버립니다.
+
+## 퀴즈
+
+### 빈칸 Kotlin
+
+- 보기: `{low, high}`
+- 보기: `low, high`
+- 보기: `<low, high>`
+
+### 빈칸 Dart
+
+- 보기: `[low, high]`
+- 보기: `low, high`
+- 보기: `{low, high}`
+
+### 출력 JavaScript
+
+```javascript
+const [a, , b] = [1, 2, 3];
+console.log(a, b);
+```
+
+- 답: `1 3`
+- 보기: `1 2`
+- 보기: `1 undefined`
+- 보기: `오류`
+- 풀이: 쉼표 사이를 비우면 그 자리의 값을 건너뜁니다.

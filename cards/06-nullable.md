@@ -86,6 +86,7 @@ func main() {
 
 - 핵심: `price, ok := prices[name]`
 - 가릴 곳: `, ok`
+- 없음: `float64`에는 빈 값을 담을 수 없습니다. 있었는지를 두 번째 값 `ok`로 따로 받습니다.
 
 ## Dart
 
@@ -112,3 +113,29 @@ void main() {
 - **Go의 `ok`:** 없는 품목을 읽어도 오류 없이 `0`이 나옵니다. 정말 있었는지는 두 번째 값 `ok`로 확인합니다.
 - **JavaScript의 `== null`:** `null`과 `undefined`를 한 번에 거릅니다. `Map`에 없는 키를 읽으면 `undefined`가 나옵니다.
 - **Kotlin의 `?.`와 `?:`:** `?.let`은 값이 있을 때만 이어 가고, `?:`는 비어 있을 때 대신 쓸 값을 정합니다.
+
+## 퀴즈
+
+### 빈칸 Kotlin
+
+- 보기: `.let`
+- 보기: `!!.let`
+- 보기: `??.let`
+
+### 빈칸 Go
+
+- 보기: `?`
+- 보기: `, err`
+- 보기: `, null`
+
+### 출력 JavaScript
+
+```javascript
+console.log(undefined == null, 0 == null);
+```
+
+- 답: `true false`
+- 보기: `true true`
+- 보기: `false false`
+- 보기: `false true`
+- 풀이: `== null`은 `null`과 `undefined`만 거릅니다. `0`은 빈 값이 아닙니다.

@@ -87,3 +87,29 @@ void main() {
 - **Kotlin의 두 목록:** `listOf`로 만든 목록에는 `add`가 없습니다. 더하거나 빼려면 `mutableListOf`를 씁니다.
 - **마지막 값:** Python의 `[-1]`은 다른 언어에서 통하지 않습니다. JavaScript는 `at(-1)`, Kotlin은 `last()`, Dart는 `last`를 쓰고, Go는 길이에서 1을 뺍니다.
 - **개수:** `len()`, `length`, `size`로 이름이 갈립니다.
+
+## 퀴즈
+
+### 빈칸 JavaScript
+
+- 보기: `append`
+- 보기: `add`
+- 보기: `insert`
+
+### 빈칸 Go
+
+- 보기: `append`
+- 보기: `names.append`
+- 보기: `names += append`
+
+### 출력 JavaScript
+
+```javascript
+console.log([1, 2, 3][-1]);
+```
+
+- 답: `undefined`
+- 보기: `3`
+- 보기: `1`
+- 보기: `오류`
+- 풀이: JavaScript에서 `[-1]`은 마지막 값이 아닙니다. 마지막 값은 `at(-1)`로 읽습니다.

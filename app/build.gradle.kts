@@ -20,8 +20,8 @@ android {
         applicationId = "io.github.samiblog.codefive"
         minSdk = 26
         targetSdk = 36
-        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
-        versionName = "0.1.${versionCode}"
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 2
+        versionName = "0.2.0"
     }
 
     if (!signing.isEmpty) {

@@ -2,6 +2,7 @@ package io.github.samiblog.codefive
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
@@ -98,14 +100,24 @@ fun codeText(lang: Lang, shown: Shown, mask: Mask, markKey: Boolean): AnnotatedS
 }
 
 @Composable
-fun LangLabel(lang: Lang, modifier: Modifier = Modifier) {
-    Text(
-        lang.label,
-        modifier,
-        color = LocalCodeColors.current.langs.getValue(lang),
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-    )
+fun LangLabel(lang: Lang, lacks: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            lang.label,
+            color = LocalCodeColors.current.langs.getValue(lang),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        if (lacks) {
+            Text(
+                "없음",
+                Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp))
+                    .background(LocalCodeColors.current.lack).padding(horizontal = 6.dp, vertical = 1.dp),
+                color = LocalCodeColors.current.text,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
 }
 
 /** 언어 이름과 코드 전체 */
@@ -114,7 +126,7 @@ fun CodeBlock(lang: Lang, sample: Sample, size: TextUnit, mask: Mask, modifier: 
     val colors = LocalCodeColors.current
     val shown = remember(sample) { showCode(sample) }
     Column(modifier.fillMaxWidth()) {
-        if (label) LangLabel(lang, Modifier.padding(start = CODE_PADDING, bottom = 4.dp))
+        if (label) LangLabel(lang, sample.lack.isNotEmpty(), Modifier.padding(start = CODE_PADDING, bottom = 4.dp))
         Text(
             codeText(lang, shown, mask, markKey = true),
             Modifier

@@ -27,6 +27,7 @@ print("칠레", len(groups["칠레"]))
 ```
 
 - 핵심: `groups[country].append(name)`
+- 없음: 기준만 넘기면 묶어 주는 함수가 없습니다. `defaultdict`에 하나씩 넣습니다.
 
 ## JavaScript
 
@@ -88,6 +89,7 @@ func main() {
 
 - 핵심: `groups[c] = append(groups[c], r[1])`
 - 가릴 곳: `append(groups[c], r[1])`
+- 없음: 기준만 넘기면 묶어 주는 함수가 없습니다. 반복문으로 하나씩 넣습니다.
 
 ## Dart
 
@@ -109,6 +111,7 @@ void main() {
 
 - 핵심: `(groups[country] ??= []).add(name);`
 - 가릴 곳: `??= []`
+- 없음: 기본 목록에는 기준만 넘기면 묶어 주는 함수가 없습니다. 반복문으로 하나씩 넣습니다.
 
 ## 눈여겨볼 차이
 
@@ -116,3 +119,32 @@ void main() {
 - **없는 키를 처음 만날 때:** Python의 `defaultdict(list)`는 빈 목록을 저절로 만듭니다. Dart의 `??=`는 비어 있을 때만 빈 목록을 넣습니다.
 - **Go의 빈 목록:** 없는 키를 읽으면 빈 목록처럼 쓸 수 있는 값이 나와서, 따로 만들지 않고 바로 `append`합니다.
 - **Kotlin의 `?.`:** 사전에서 꺼낸 값은 없을 수도 있어서 `?.size`로 읽습니다. Dart의 `?.length`도 같습니다.
+
+## 퀴즈
+
+### 빈칸 Dart
+
+- 보기: `|| []`
+- 보기: `?: []`
+- 보기: `+= []`
+
+### 빈칸 JavaScript
+
+- 보기: `group`
+- 보기: `groupby`
+- 보기: `partition`
+
+### 출력 Go
+
+```go
+func main() {
+	m := map[string][]int{}
+	fmt.Println(len(m["니켈"]))
+}
+```
+
+- 답: `0`
+- 보기: `1`
+- 보기: `nil`
+- 보기: `오류`
+- 풀이: 없는 키를 읽으면 빈 목록처럼 쓸 수 있는 값이 나옵니다.

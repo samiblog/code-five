@@ -8,18 +8,25 @@ import org.junit.Test
 
 class StudyTest {
     private val dir = listOf(File("cards"), File("../cards")).first { it.isDirectory }
-    private val cards = dir.listFiles()!!.filter { it.name.endsWith(".md") }.sortedBy { it.name }
-        .map { parseCard(it.name, it.readText()) }
+    private val cards = dir.listFiles()!!.filter { it.name.endsWith(".md") }
+        .map { parseCard(it.name, it.readText()) }.inTopicOrder()
     private val ids = cards.map { it.id }
 
-    @Test fun `카드 20장을 모두 읽는다`() {
-        assertEquals((1..20).toList(), cards.map { it.number })
-        assertEquals(20, ids.toSet().size)
-        assertEquals(listOf(6, 6, 6, 2), cards.groupBy { it.topic }.values.map { it.size })
+    @Test fun `카드 50장을 모두 읽고 주제끼리 모은다`() {
+        assertEquals((1..50).toList(), cards.map { it.number }.sorted())
+        assertEquals(50, ids.toSet().size)
+        assertEquals(listOf(10, 11, 10, 4, 4, 7, 2, 2), cards.groupBy { it.topic }.values.map { it.size })
+        assertEquals(cards.map { it.topic }.distinct().size, cards.zipWithNext().count { (a, b) -> a.topic != b.topic } + 1)
         for (card in cards) {
             assertTrue(card.title.isNotEmpty() && card.task.isNotEmpty() && card.output.isNotEmpty())
             assertTrue(card.notes.isNotEmpty() && card.notes.all { it.body.isNotEmpty() })
         }
+    }
+
+    @Test fun `없는 기능에는 대신 쓰는 방법이 있다`() {
+        assertEquals(listOf(Lang.GO), cards.first { it.id == "default-argument" }.lacks)
+        assertEquals(listOf(Lang.JAVASCRIPT, Lang.GO), cards.first { it.id == "enum" }.lacks)
+        for (card in cards) for (lang in card.lacks) assertTrue(card.samples.getValue(lang).lack.endsWith("."))
     }
 
     @Test fun `핵심 줄과 가릴 곳의 위치가 맞다`() {

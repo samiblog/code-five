@@ -120,3 +120,34 @@ void main() {
 - **값이 되는 문법:** Kotlin의 `when`과 Dart의 `switch`는 그 자체가 값이라서 `=`나 `=>` 뒤에 바로 놓을 수 있습니다.
 - **나머지를 받는 말:** Python은 `case _`, JavaScript와 Go는 `default`, Kotlin은 `else`, Dart는 `_`입니다.
 - **멈추는 방식:** JavaScript는 `break`나 `return`이 없으면 다음 `case`까지 이어서 실행합니다. Go는 한 `case`만 실행하고 끝납니다.
+
+## 퀴즈
+
+### 빈칸 Dart
+
+- 보기: `when`
+- 보기: `match`
+- 보기: `case`
+
+### 빈칸 Kotlin
+
+- 보기: `switch`
+- 보기: `match`
+- 보기: `case`
+
+### 출력 JavaScript
+
+```javascript
+let s = "";
+switch (1) {
+  case 1: s += "a";
+  case 2: s += "b";
+}
+console.log(s);
+```
+
+- 답: `ab`
+- 보기: `a`
+- 보기: `b`
+- 보기: `오류`
+- 풀이: `break`가 없으면 다음 `case`까지 이어서 실행합니다.

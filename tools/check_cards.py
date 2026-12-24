@@ -17,6 +17,22 @@ for i, card in enumerate(cards, 1):
         problems.append(f"{f}: 언어 순서가 다름")
     if not card["notes"]:
         problems.append(f"{f}: 눈여겨볼 차이가 없음")
+    lacks = [l for l, v in card["langs"].items() if "lack" in v]
+    kinds = [q["kind"] for q in card["quiz"]]
+    if "빈칸" not in kinds or "출력" not in kinds:
+        problems.append(f"{f}: 빈칸과 출력 문제가 하나씩은 있어야 함")
+    if "없는 언어" in kinds and len(lacks) != 1:
+        problems.append(f"{f}: ‘없는 언어’ 문제의 답이 하나가 아님: {lacks}")
+    for q in card["quiz"]:
+        options = [q["answer"]] if q["kind"] == "출력" else [card["langs"][q["lang"]]["hide"]] if q["lang"] else []
+        options += q["wrong"]
+        if q["kind"] != "없는 언어" and (len(options) != 4 or len(set(options)) != 4):
+            problems.append(f"{f} {q}: 보기는 서로 다른 넷이어야 함")
+        if q["kind"] == "출력" and not q.get("why"):
+            problems.append(f"{f} {q}: 풀이가 없음")
+        for l in q.get("code", "").split("\n"):
+            if c.columns(l) > LIMIT:
+                problems.append(f"{f} 퀴즈: {c.columns(l)}자: {l.strip()}")
     for lang, v in card["langs"].items():
         lines = v["code"].split("\n")
         if [l.strip() for l in lines].count(v["key"]) != 1:
