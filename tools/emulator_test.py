@@ -678,6 +678,9 @@ def live():
     airplane(True)
     restart()
     records_kept(len(CARDS))
+    adb("shell", "am", "force-stop", APP)
+    print("  받은 카드로 여는 시간:", re.search(r"TotalTime: \d+", adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity"))[0], flush=True)
+    tap("카드")
     newest = max(CARDS, key=lambda k: int(k["번호"]))
     tap(CARDS[0]["title"])
     for _ in range(CARDS.index(newest)):
