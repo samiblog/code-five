@@ -84,9 +84,9 @@ def inside(seen):
     need(all(b[0] >= 0 and b[2] <= size[0] for _, b in seen), "글이 화면 옆으로 넘침")
 
 
-def unwrapped(seen, codes, pad, what):
+def unwrapped(seen, codes, what):
     """코드가 줄바꿈되지 않았는지: 한 줄의 높이가 언어마다 같아야 한다."""
-    h = [(b[3] - b[1] - pad) / (t.count("\n") + 1) for t, b in seen if t in codes]
+    h = [(b[3] - b[1]) / (t.count("\n") + 1) for t, b in seen if t in codes]
     need(len(h) > 0 and max(h) - min(h) < 3, f"{what} 줄바꿈 없음 {h}")
 
 
@@ -101,9 +101,9 @@ def browse_all(name, wide):
         shot(f"{name}-{card['번호'].zfill(2)}")
         if wide:
             codes = [v["code"].replace("\t", "    ") for v in card["langs"].values()]
-            unwrapped(seen, codes, 20 * DENSITY / 160, f"{card['번호']}번 코드")
+            unwrapped(seen, codes, f"{card['번호']}번 코드")
         else:
-            unwrapped(seen, [v["key"] for v in card["langs"].values()], 0, f"{card['번호']}번 핵심")
+            unwrapped(seen, [v["key"] for v in card["langs"].values()], f"{card['번호']}번 핵심")
         for i, (lang, v) in enumerate(card["langs"].items()):
             if not wide:
                 need(v["key"] in texts, f"{card['번호']}번 {lang} 핵심 줄")
@@ -115,7 +115,7 @@ def browse_all(name, wide):
                 time.sleep(0.8)
                 seen = nodes()
                 inside(seen)
-                unwrapped(seen, codes, 20 * DENSITY / 160, f"{card['번호']}번 {lang}")
+                unwrapped(seen, codes, f"{card['번호']}번 {lang}")
                 need(code in [t for t, _ in seen], f"{card['번호']}번 {lang} 코드 전체")
         if card is not CARDS[-1]:
             tap("다음 카드")
