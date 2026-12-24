@@ -242,6 +242,8 @@ def plain_option(text):
 SHOTS.mkdir(parents=True, exist_ok=True)
 for name in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     adb("shell", "settings", "put", "global", name, "0")
+# 느린 에뮬레이터에서는 기본 홈 앱이 멈췄다는 창이 이 앱을 덮어 누르기를 가로챈다. 창은 숨기고, 이 앱이 멈췄는지는 끝에 기록으로 본다.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
 need(adb("shell", "settings", "get", "global", "airplane_mode_on").strip() == "1", "비행기 모드")
 adb("shell", "wm", "density", str(DENSITY))
@@ -405,5 +407,14 @@ def install_new():
     wait("시작하기")
 
 
+def healthy():
+    """이 앱이 멈추거나 꺼진 기록이 없는지"""
+    log = adb("logcat", "-d", "-b", "main,system,crash")
+    bad = [x for x in log.splitlines() if re.search(rf"ANR in {APP}|Process: {APP}", x)]
+    need(not bad, f"앱이 멈추거나 꺼진 기록이 없어야 함: {bad[:3]}")
+    ok("앱이 멈추거나 저절로 꺼진 기록이 없음")
+
+
 {"use": use, "cover": cover, "inner": inner}[PART]()
+healthy()
 print(f"\n모두 통과: {len(passed)}가지")
