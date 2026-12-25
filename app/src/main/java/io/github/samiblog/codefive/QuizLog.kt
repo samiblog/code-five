@@ -19,7 +19,7 @@ data class QuizRun(
 
 data class QuizLog(val tallies: Map<String, Tally> = emptyMap(), val run: QuizRun? = null)
 
-/** 퀴즈를 낼 범위. 주제 이름이면 그 주제만 낸다. */
+/** 퀴즈를 낼 범위. 주제 이름이면 그 주제만, 언어 이름이면 그 언어만 낸다. */
 const val SCOPE_ALL = "전체"
 const val SCOPE_SEEN = "본 카드만"
 const val SCOPE_MISSED = "틀린 문제만"
@@ -56,12 +56,8 @@ fun startRun(quizzes: List<Quiz>, log: QuizLog, seed: Int): QuizRun? {
 fun QuizLog.pick(choice: Int, right: Boolean): QuizLog {
     val now = run ?: return this
     if (now.picked != null) return this
-    val old = tallies[now.currentId] ?: Tally(0, 0, true)
-    val tally = Tally(old.right + if (right) 1 else 0, old.wrong + if (right) 0 else 1, right)
-    return QuizLog(
-        tallies + (now.currentId to tally),
-        now.copy(picked = choice, missed = if (right) now.missed else now.missed + now.currentId),
-    )
+    return note(now.currentId, right)
+        .copy(run = now.copy(picked = choice, missed = if (right) now.missed else now.missed + now.currentId))
 }
 
 /** "v1" 아래에 한 줄씩: "quiz variable/blank-go 2 1 1", "run 42 3 - 1 문제들 틀린문제들" */
@@ -71,6 +67,12 @@ fun encodeQuiz(log: QuizLog): String = buildString {
     log.run?.let {
         appendLine("run ${it.seed} ${it.index} ${it.picked ?: "-"} ${it.ids.joinToString(",")} ${it.missed.joinToString(",")}")
     }
+}
+
+/** 과정 안에서 푼 문제 하나의 결과. 풀던 묶음은 그대로 둔다. */
+fun QuizLog.note(id: String, right: Boolean): QuizLog {
+    val old = tallies[id] ?: Tally(0, 0, true)
+    return copy(tallies = tallies + (id to Tally(old.right + if (right) 1 else 0, old.wrong + if (right) 0 else 1, right)))
 }
 
 /** 읽을 수 없는 줄은 건너뛴다. 풀던 묶음에 지금 앱에 없는 문제가 있으면 묶음만 버리고 기록은 남긴다. */

@@ -42,23 +42,32 @@ private val BUTTON_HEIGHT = 56.dp
 private val HANGUL_PAIR = Regex("(?<=[0-9A-Za-z%가-힣])(?=[가-힣])")
 private const val JOINER = "\u2060"
 
+/** 이보다 짧은 `코드`는 줄 끝에서 쪼개지지 않게 한다. */
+private const val SHORT_CODE = 14
+
 /** 한글 낱말이 줄 끝에서 쪼개지지 않게, 글자 사이에 보이지 않는 이음표를 넣는다. */
 fun keepWords(text: String) = text.replace(HANGUL_PAIR, JOINER)
 
-/** 설명 글의 `코드`를 고정폭 글자로 바꾼다. */
+/** 설명 글의 `코드`를 고정폭 글자로, **굵게**를 굵은 글자로 바꾼다. */
 @Composable
 fun inlineCode(text: String) = buildAnnotatedString {
     val background = MaterialTheme.colorScheme.secondaryContainer
+    var bold = false
     for ((i, part) in text.split("`").withIndex()) {
         if (i % 2 == 1) {
-            withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = background)) { append(part) }
+            withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = background, fontWeight = boldIf(bold))) { append(if (part.length <= SHORT_CODE && ' ' !in part) part.toList().joinToString(JOINER) else part) }
         } else {
             // 코드 바로 뒤의 조사도 떨어지지 않게 잇는다.
             if (i > 0 && part.isNotEmpty() && part[0] in '가'..'힣') append(JOINER)
-            append(keepWords(part))
+            for ((n, piece) in part.split("**").withIndex()) {
+                if (n > 0) bold = !bold
+                withStyle(SpanStyle(fontWeight = boldIf(bold))) { append(keepWords(piece)) }
+            }
         }
     }
 }
+
+private fun boldIf(on: Boolean) = if (on) FontWeight.Bold else null
 
 @Composable
 fun Heading(text: String, modifier: Modifier = Modifier) {

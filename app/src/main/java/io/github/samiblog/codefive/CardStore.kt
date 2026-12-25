@@ -27,12 +27,19 @@ class CardStore(private val app: Application) {
     private val waiting = File(app.filesDir, "cards-$BUNDLE_FORMAT.new")
     private val partial = File(app.filesDir, "cards-$BUNDLE_FORMAT.part")
 
+    init {
+        // 옛 형식으로 받아 둔 카드는 이 앱이 읽지 않는다. 앱에 담긴 카드에 모두 들어 있다.
+        for (old in 1 until BUNDLE_FORMAT) for (end in listOf("txt", "new", "part")) File(app.filesDir, "cards-$old.$end").delete()
+    }
+
     fun load(): Deck {
         val (version, date) = app.assets.open("version.txt").bufferedReader().use { it.readText() }.trim().split(" ")
         read(current)?.let { if (it.version > version.toInt()) return it }
-        val cards = app.assets.list("").orEmpty().filter { it.endsWith(".md") }
-            .map { name -> parseCard(name, app.assets.open(name).bufferedReader().use { it.readText() }) }
-        return Deck(version.toInt(), LocalDate.parse(date), cards)
+        fun <T> all(folder: String, how: (String, String) -> T) = app.assets.list(folder).orEmpty().filter { it.endsWith(".md") }
+            .map { if (folder.isEmpty()) it else "$folder/$it" }
+            .map { path -> how(path, app.assets.open(path).bufferedReader().use { it.readText() }) }
+        val lessons = Lang.entries.flatMap { all(it.folder, ::parseLesson) }
+        return Deck(version.toInt(), LocalDate.parse(date), all("", ::parseCard), lessons)
     }
 
     /** 받아 두고 아직 바꾸지 않은 카드 */

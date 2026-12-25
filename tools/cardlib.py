@@ -25,10 +25,106 @@ def unquote(text):
     return body
 
 
+DETAIL = "### 자세히"
+
+
+def read_detail(name, lines):
+    """‘자세히’ 아래: 설명 여러 줄, 예제 코드, 그 출력"""
+    detail, blocks = {"notes": []}, read_blocks(name, lines)
+    for kind, text, _ in blocks:
+        if kind == "항목" and re.match(r"\*\*[^*]+\*\* .", text):
+            detail["notes"].append(text)
+        elif kind not in ("코드", "출력"):
+            raise ValueError(f"{name}: 자세히에 쓸 수 없는 줄: {text}")
+    if [b[0] for b in blocks[len(detail["notes"]):]] != ["코드", "출력"]:
+        raise ValueError(f"{name}: 자세히는 설명, 코드, 출력 순서여야 함")
+    detail["code"], detail["output"], detail["fence"] = blocks[-2][1], blocks[-1][1], blocks[-2][2]
+    return detail
+
+
+def read_blocks(name, lines):
+    """글을 [(종류, 내용, 울타리에 적은 언어)]로 나눈다. 종류: 제목, 문단, 항목, 코드, 출력"""
+    blocks, fence, buf = [], None, []
+    for line in lines:
+        if fence is not None:
+            if line == "```":
+                blocks.append(("출력" if fence == "text" else "코드", "\n".join(buf), fence))
+                fence = None
+            else:
+                buf.append(line)
+        elif line.startswith("```"):
+            fence, buf = line[3:], []
+        elif line.startswith("## "):
+            blocks.append(("제목", line[3:], ""))
+        elif line.startswith("- "):
+            blocks.append(("항목", line[2:], ""))
+        elif line.startswith(("#", " ", "\t", ">", "|", "* ")) or re.match(r"\d+\. ", line):
+            raise ValueError(f"{name}: 쓸 수 없는 줄: {line}")
+        elif line:
+            blocks.append(("문단", line, ""))
+    if fence is not None:
+        raise ValueError(f"{name}: 닫지 않은 코드")
+    return blocks
+
+
+def read_lesson(path):
+    """lessons/언어/번호-이름.md 한 편"""
+    name, lines = f"{path.parent.name}/{path.name}", path.read_text(encoding="utf-8").rstrip("\n").split("\n")
+    lang = next(l for l in LANGS if l.lower() == path.parent.name)
+    lesson = {"file": name, "lang": lang, "id": f"{path.parent.name}/{path.stem.split('-', 1)[1]}", "번호": int(path.stem.split("-")[0]),
+              "title": lines[0].removeprefix("# "), "견줄 카드": "", "quiz": []}
+    start = next(i for i, l in enumerate(lines) if l.startswith("## "))
+    for l in lines[1:start]:
+        if l:
+            key, value = re.fullmatch(r"- (하는 일|견줄 카드): (.+)", l).groups()
+            lesson[key] = value
+    lesson["견줄 카드"] = [x for x in lesson["견줄 카드"].split(", ") if x]
+    end = lines.index("## 확인 문제")
+    lesson["blocks"] = read_blocks(name, lines[start:end])
+    fence, buf = False, []
+    for l in lines[end + 1:]:
+        if fence:
+            if l == "```":
+                fence, lesson["quiz"][-1]["code"] = False, "\n".join(buf)
+            else:
+                buf.append(l)
+        elif l.startswith("```"):
+            fence, buf = True, []
+        elif l in ("### 고르기", "### 출력"):
+            lesson["quiz"].append({"kind": l[4:], "wrong": []})
+        elif l:
+            key, value = re.fullmatch(r"- (물음|답|보기|풀이): (.+)", l).groups()
+            quiz = lesson["quiz"][-1]
+            if key == "보기":
+                quiz["wrong"].append(unquote(value) if quiz["kind"] == "출력" else value)
+            else:
+                quiz[key] = unquote(value) if quiz["kind"] == "출력" and key == "답" else value
+    return lesson
+
+
+def all_lessons():
+    return [read_lesson(p) for l in LANGS for p in sorted((ROOT / "lessons" / l.lower()).glob("*.md"))]
+
+
 def read_card(path):
+    text = path.read_text(encoding="utf-8").split("\n")
+    details = {}
+    while DETAIL in text:
+        at = text.index(DETAIL)
+        lang = next(l[3:] for l in reversed(text[:at]) if l.startswith("## "))
+        end = next(i for i in range(at, len(text)) if text[i].startswith("## "))
+        details[lang] = read_detail(f"{path.name} {lang}", text[at + 1:end])
+        del text[at:end]
+    card = read_plain(path, text)
+    for lang, detail in details.items():
+        card["langs"][lang]["detail"] = detail
+    return card
+
+
+def read_plain(path, text):
     card = {"file": path.name, "langs": {}, "notes": [], "quiz": []}
     section, fence, buf = None, False, []
-    for line in path.read_text(encoding="utf-8").split("\n"):
+    for line in text:
         if fence:
             if line == "```":
                 fence = False

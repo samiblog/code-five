@@ -6,16 +6,20 @@ import java.security.MessageDigest
 import java.time.LocalDate
 
 /** 이 앱이 읽는 카드 묶음의 형식. 카드에 이 앱이 모르는 것을 더할 때는 숫자를 올리고 다른 주소로 내보낸다. */
-const val BUNDLE_FORMAT = 1
+const val BUNDLE_FORMAT = 2
 private const val BUNDLE_NAME = "code-five-cards"
 private const val FILE_MARK = "==> "
 
 /** 카드 한 벌. [version]은 카드를 고칠 때마다 커지고, [date]는 그날이다. */
-class Deck(val version: Int, val date: LocalDate, all: List<Card>) {
+class Deck(val version: Int, val date: LocalDate, all: List<Card>, allLessons: List<Lesson> = emptyList()) {
     val cards = all.inTopicOrder()
     val ids = cards.map { it.id }
     val topics: Map<String, List<Card>> = cards.groupBy { it.topic }
-    val quizzes = cards.flatMap { it.quizzes }
+    val cardById = cards.associateBy { it.id }
+    val lessons: Map<Lang, List<Lesson>> =
+        Lang.entries.associateWith { lang -> allLessons.filter { it.lang == lang }.sortedBy { it.number } }
+    val lessonById = allLessons.associateBy { it.id }
+    val quizzes = cards.flatMap { it.quizzes } + lessons.values.flatten().flatMap { it.quizzes }
     val quizById = quizzes.associateBy { it.id }
 }
 
@@ -59,17 +63,25 @@ private fun readDeck(text: String): Deck {
     for (line in lines.drop(start)) {
         if (line.startsWith(FILE_MARK)) files += line.removePrefix(FILE_MARK) to mutableListOf() else files.last().second += line
     }
-    check(files.size == head.getValue("cards").toInt()) { "카드 수가 다름" }
-    val cards = files.map { (name, content) ->
-        try {
-            content.joinToString("\n").let { checkLines(it); parseCard(name, it) }.also { checkCard(name, it) }
-        } catch (e: Exception) {
-            throw IllegalStateException("$name: ${e.message}")
-        }
+    val (lessonFiles, cardFiles) = files.partition { "/" in it.first }
+    check(cardFiles.size == head.getValue("cards").toInt()) { "카드 수가 다름" }
+    check(lessonFiles.size == head.getValue("lessons").toInt()) { "과정 수가 다름" }
+    fun <T> read(file: Pair<String, List<String>>, how: (String, String) -> T): T = try {
+        how(file.first, file.second.joinToString("\n"))
+    } catch (e: Exception) {
+        throw IllegalStateException("${file.first}: ${e.message}")
     }
-    val deck = Deck(head.getValue("version").toInt(), LocalDate.parse(head.getValue("date")), cards)
+    val cards = cardFiles.map { file ->
+        read(file) { name, content -> checkLines(content); parseCard(name, content).also { checkCard(name, it) } }
+    }
+    val lessons = lessonFiles.map { file ->
+        read(file) { name, content -> parseLesson(name, content).also { checkLesson(name, content, it) } }
+    }
+    val deck = Deck(head.getValue("version").toInt(), LocalDate.parse(head.getValue("date")), cards, lessons)
     check(deck.version > 0 && deck.cards.isNotEmpty()) { "빈 묶음" }
     check(deck.ids.toSet().size == cards.size && cards.map { it.number }.toSet().size == cards.size) { "같은 카드가 둘" }
+    check(deck.lessonById.size == lessons.size && deck.lessons.values.all { it.isNotEmpty() }) { "같은 과정이 둘이거나, 과정이 없는 언어" }
+    check(lessons.all { deck.cardById.keys.containsAll(it.related) }) { "없는 카드를 견주는 과정" }
     check(deck.quizById.size == deck.quizzes.size) { "같은 퀴즈가 둘" }
     return deck
 }
@@ -78,23 +90,28 @@ private val FILE_NAME = Regex("""\d{2,4}-[a-z0-9]+(-[a-z0-9]+)*\.md""")
 private val SECTIONS = Lang.entries.map { it.label } + listOf("출력", "눈여겨볼 차이", "퀴즈")
 private const val MAX_LINE = 400
 
+fun checkText(index: Int, line: String) =
+    check(line.length <= MAX_LINE && line.none { it.isISOControl() && it != '\t' }) { "${index + 1}번째 줄이 너무 길거나 읽을 수 없음" }
+
 /** 이 앱이 모르는 줄이 있으면 새로운 쓰임일 수 있으니, 빼고 보여 주지 않고 거절한다. */
 private fun checkLines(text: String) {
     var section = ""
     var fence = false
+    var detail = false
     val seen = mutableSetOf<String>()
     for ((i, line) in text.split("\n").withIndex()) {
-        check(line.length <= MAX_LINE && line.none { it.isISOControl() && it != '\t' }) { "${i + 1}번째 줄이 너무 길거나 읽을 수 없음" }
+        checkText(i, line)
         val known = when {
             fence -> true.also { if (line == "```") fence = false }
             line.isBlank() -> true
             line.startsWith("```") -> (section.isNotEmpty() && section != "눈여겨볼 차이").also { fence = true }
+            line == DETAIL_HEAD -> (!detail && Lang.entries.any { it.label == section }).also { detail = true }
             line.startsWith("### ") -> section == "퀴즈"
-            line.startsWith("## ") -> line.removePrefix("## ").let { section = it; it in SECTIONS && seen.add(it) }
+            line.startsWith("## ") -> line.removePrefix("## ").let { section = it; detail = false; it in SECTIONS && seen.add(it) }
             line.startsWith("# ") -> i == 0
             section.isEmpty() -> Regex("- (번호|주제|하는 일): .+").matches(line)
             section == "퀴즈" -> Regex("- (물음|답|보기|풀이): .+").matches(line)
-            section == "눈여겨볼 차이" -> Regex("""- \*\*[^*]+\*\* .+""").matches(line)
+            section == "눈여겨볼 차이" || detail -> Regex("""- \*\*[^*]+\*\* .+""").matches(line)
             section == "출력" -> false
             else -> Regex("- (핵심|가릴 곳|없음): .+").matches(line)
         }
@@ -107,7 +124,7 @@ private fun checkLines(text: String) {
 private fun checkCard(name: String, card: Card) {
     check(FILE_NAME.matches(name)) { "파일 이름" }
     check(card.number > 0 && listOf(card.title, card.topic, card.task, card.output).all { it.isNotBlank() }) { "빈 항목" }
-    check(card.topic !in listOf(SCOPE_ALL, SCOPE_SEEN, SCOPE_MISSED) && card.notes.isNotEmpty()) { "주제나 설명" }
+    check(card.topic !in listOf(SCOPE_ALL, SCOPE_SEEN, SCOPE_MISSED) + Lang.entries.map { it.label } && card.notes.isNotEmpty()) { "주제나 설명" }
     for ((lang, sample) in card.samples) {
         check(sample.code.split("\n").count { it.trim() == sample.key } == 1) { "${lang.label} 핵심" }
         check(if (lang == Lang.PYTHON) sample.hide.isEmpty() else sample.key.split(sample.hide).size == 2) { "${lang.label} 가릴 곳" }
@@ -117,28 +134,38 @@ private fun checkCard(name: String, card: Card) {
             highlight(lang, shown.text)
         }
         showBlank(sample)
+        sample.detail?.let {
+            check(it.notes.isNotEmpty() && it.code.isNotBlank() && it.output.isNotBlank()) { "${lang.label} 자세히" }
+            highlight(lang, it.code)
+        }
     }
-    for (quiz in card.quizzes) {
-        check(' ' !in quiz.id && quiz.ask.isNotBlank() && quiz.why.isNotBlank() && quiz.answer.isNotBlank()) { "${quiz.id} 빈 항목" }
-        check(quiz.kind != QuizKind.OUTPUT || quiz.code.isNotBlank()) { "${quiz.id} 코드" }
-        check((quiz.wrong + quiz.answer).toSet().size == if (quiz.kind == QuizKind.LACK) Lang.entries.size else 4) { "${quiz.id} 보기" }
-        highlight(quiz.lang, quiz.code)
-    }
+    card.quizzes.forEach(::checkQuiz)
+}
+
+fun checkQuiz(quiz: Quiz) {
+    check(' ' !in quiz.id && quiz.ask.isNotBlank() && quiz.why.isNotBlank() && quiz.answer.isNotBlank()) { "${quiz.id} 빈 항목" }
+    check(quiz.kind != QuizKind.OUTPUT || quiz.code.isNotBlank()) { "${quiz.id} 코드" }
+    check((quiz.wrong + quiz.answer).toSet().size == if (quiz.kind == QuizKind.LACK) Lang.entries.size else 4) { "${quiz.id} 보기" }
+    highlight(quiz.lang, quiz.code)
 }
 
 /** 새 카드로 바뀌면서 무엇이 달라졌는지 */
-data class News(val added: Int, val changed: Int)
+data class News(val added: Int = 0, val changed: Int = 0, val lessons: Int = 0)
 
 /** 새 카드를 마지막으로 확인한 때([at], 밀리초), 앱을 새로 깔아야 하는지, 마지막으로 카드가 바뀐 날과 내용 */
-data class Checkup(val at: Long = 0, val needsApp: Boolean = false, val newsDay: Long = 0, val news: News = News(0, 0))
+data class Checkup(val at: Long = 0, val needsApp: Boolean = false, val newsDay: Long = 0, val news: News = News())
 
-fun encodeCheckup(c: Checkup) = "v1 ${c.at} ${c.needsApp} ${c.newsDay} ${c.news.added} ${c.news.changed}"
+/** 읽는 형식이 바뀐 앱을 새로 깔면 이 표시도 달라져서, ‘새 앱이 필요하다’는 옛 기록을 버리고 처음부터 확인한다. */
+private const val CHECKUP_MARK = "v$BUNDLE_FORMAT"
+
+fun encodeCheckup(c: Checkup) =
+    "$CHECKUP_MARK ${c.at} ${c.needsApp} ${c.newsDay} ${c.news.added} ${c.news.changed} ${c.news.lessons}"
 
 fun decodeCheckup(text: String): Checkup {
     val part = text.split(" ")
-    if (part.size != 6 || part[0] != "v1") return Checkup()
-    val n = listOf(1, 3, 4, 5).map { part[it].toLongOrNull() ?: return Checkup() }
-    return Checkup(n[0], part[2] == "true", n[1], News(n[2].toInt(), n[3].toInt()))
+    if (part.size != 7 || part[0] != CHECKUP_MARK) return Checkup()
+    val n = listOf(1, 3, 4, 5, 6).map { part[it].toLongOrNull() ?: return Checkup() }
+    return Checkup(n[0], part[2] == "true", n[1], News(n[2].toInt(), n[3].toInt(), n[4].toInt()))
 }
 
 /** 카드 화면에 적는 한 줄: 카드를 마지막으로 고친 날과 확인한 날 */
@@ -159,11 +186,12 @@ fun deckLine(deck: Deck, checkup: Checkup, now: LocalDate, checkedOn: LocalDate?
 
 /** 카드가 바뀐 날 첫 화면에 적는 한 줄. 달라진 것이 없으면 빈 글 */
 fun newsLine(checkup: Checkup, today: Long): String {
-    val (added, changed) = checkup.news
+    val (added, changed, lessons) = checkup.news
     if (checkup.newsDay != today) return ""
+    val new = listOfNotNull("새 카드 ${added}장".takeIf { added > 0 }, "새 과정 ${lessons}편".takeIf { lessons > 0 }).joinToString(", ")
     return when {
-        added > 0 && changed > 0 -> "오늘 새 카드 ${added}장을 받고, ${changed}장을 고쳤습니다."
-        added > 0 -> "오늘 새 카드 ${added}장을 받았습니다."
+        new.isNotEmpty() && changed > 0 -> "오늘 ${new}을 받고, 카드 ${changed}장을 고쳤습니다."
+        new.isNotEmpty() -> "오늘 ${new}을 받았습니다."
         changed > 0 -> "오늘 카드 ${changed}장을 고쳤습니다."
         else -> ""
     }
@@ -171,7 +199,11 @@ fun newsLine(checkup: Checkup, today: Long): String {
 
 fun newsBetween(old: Deck, new: Deck): News {
     val before = old.cards.associateBy { it.id }
-    return News(new.cards.count { it.id !in before }, new.cards.count { it.id in before && it != before[it.id] })
+    return News(
+        new.cards.count { it.id !in before },
+        new.cards.count { it.id in before && it != before[it.id] },
+        new.lessonById.keys.count { it !in old.lessonById },
+    )
 }
 
 /**

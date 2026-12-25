@@ -28,9 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 
@@ -51,6 +51,7 @@ fun QuizTab(model: StudyModel, wide: Boolean, modifier: Modifier) {
         add(SCOPE_ALL)
         if (model.study.records.isNotEmpty()) add(SCOPE_SEEN)
         if (missedIds(log).isNotEmpty()) add(SCOPE_MISSED)
+        addAll(Lang.entries.map { it.label })
         addAll(model.topics.keys)
     }
     val scope = model.quizScope.takeIf { it in scopes } ?: SCOPE_ALL
@@ -93,11 +94,11 @@ fun QuizTab(model: StudyModel, wide: Boolean, modifier: Modifier) {
 fun QuizScreen(model: StudyModel, wide: Boolean) {
     val run = model.quizLog.run ?: return
     val quiz = model.quiz(run.currentId)
-    val card = model.card(quiz.cardId)
+    val card = model.deck.cardById[quiz.sourceId]
     val choices = remember(quiz.id, run.seed) { options(quiz, run.seed) }
     val answered = run.picked != null
     Column(Modifier.fillMaxSize().padding(horizontal = EDGE)) {
-        TopLine(card.topic, run.index, run.ids.size)
+        TopLine(model.sourceTopic(quiz), run.index, run.ids.size)
         key(quiz.id) {
             if (wide) {
                 Row(Modifier.weight(1f).padding(top = 12.dp), Arrangement.spacedBy(EDGE)) {
@@ -125,7 +126,7 @@ fun QuizScreen(model: StudyModel, wide: Boolean) {
             }
         }
         BottomBar {
-            BackButton("나가기") { model.back(wide) }
+            BackButton("나가기") { model.back() }
             if (answered) {
                 MainButton(if (run.isLast) "결과 보기" else "다음 문제", Modifier.weight(1f)) { model.nextQuiz() }
             } else {
@@ -138,10 +139,11 @@ fun QuizScreen(model: StudyModel, wide: Boolean) {
 /** 한글을 두 칸으로 센 글자 수 */
 private fun columns(text: String) = text.length + text.count { it.code >= 0x1100 }
 
+/** 문제와 코드. 과정에서 나온 문제에는 [card]가 없다. */
 @Composable
-private fun Question(quiz: Quiz, card: Card, answered: Boolean) {
+fun Question(quiz: Quiz, card: Card?, answered: Boolean) {
     Text(inlineCode(quiz.ask), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-    if (quiz.kind == QuizKind.BLANK) {
+    if (card != null && quiz.kind == QuizKind.BLANK) {
         Text(
             inlineCode(card.task),
             Modifier.padding(top = 4.dp),
@@ -149,13 +151,14 @@ private fun Question(quiz: Quiz, card: Card, answered: Boolean) {
             style = MaterialTheme.typography.bodyLarge,
         )
     }
-    val sample = card.samples.getValue(quiz.lang)
+    val sample = card?.samples?.getValue(quiz.lang)
     val shown = remember(quiz.id, answered) {
-        when (quiz.kind) {
-            QuizKind.OUTPUT -> quiz.code.replace("\t", "    ").let { Shown(it, IntRange.EMPTY, null) }
-            QuizKind.BLANK -> if (answered) showCode(sample) else showBlank(sample)
+        when {
+            quiz.code.isNotEmpty() -> Shown(quiz.code.replace("\t", "    "), IntRange.EMPTY, null)
+            sample == null -> null
+            quiz.kind == QuizKind.BLANK -> if (answered) showCode(sample) else showBlank(sample)
             // 답을 고르기 전에는 어느 언어의 코드인지 알 수 없게 아무것도 보여 주지 않는다.
-            QuizKind.LACK -> if (answered) showCode(sample) else null
+            else -> if (answered) showCode(sample) else null
         }
     } ?: return
     Spacer(Modifier.height(10.dp))
@@ -169,11 +172,11 @@ private fun Question(quiz: Quiz, card: Card, answered: Boolean) {
             style = codeStyle(fittedCodeSize(remember(shown) { listOf(shown.text) }, maxWidth)),
         )
     }
-    if (quiz.kind == QuizKind.BLANK) Output(card.output)
+    if (card != null && quiz.kind == QuizKind.BLANK) Output(card.output)
 }
 
 @Composable
-private fun Options(
+fun Options(
     quiz: Quiz,
     choices: List<String>,
     picked: Int?,
@@ -206,9 +209,13 @@ private fun Option(quiz: Quiz, text: String, mine: Boolean, answered: Boolean, m
             .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val plain = quiz.kind == QuizKind.LACK || (quiz.kind == QuizKind.OUTPUT && text == ERROR)
+        val plain = quiz.kind == QuizKind.LACK || quiz.kind == QuizKind.CHOICE || (quiz.kind == QuizKind.OUTPUT && text == ERROR)
         Text(
-            if (plain && text == ERROR) "오류가 납니다" else text,
+            when {
+                quiz.kind == QuizKind.CHOICE -> inlineCode(text)
+                plain && text == ERROR -> AnnotatedString("오류가 납니다")
+                else -> AnnotatedString(text)
+            },
             Modifier.weight(1f),
             color = if (quiz.kind == QuizKind.LACK) colors.langs.getValue(Lang.entries.first { it.label == text }) else colors.text,
             style = MaterialTheme.typography.bodyLarge,
@@ -222,7 +229,7 @@ private fun Option(quiz: Quiz, text: String, mine: Boolean, answered: Boolean, m
 }
 
 @Composable
-private fun Verdict(quiz: Quiz, choices: List<String>, picked: Int?) {
+fun Verdict(quiz: Quiz, choices: List<String>, picked: Int?) {
     val right = picked != null && choices.getOrNull(picked) == quiz.answer
     Heading(if (right) "맞았습니다" else if (picked == DONT_KNOW) "답을 확인해 보세요" else "틀렸습니다")
     Text(inlineCode(quiz.why.replace("**", "")), style = MaterialTheme.typography.bodyLarge)
@@ -236,23 +243,21 @@ fun QuizDone(model: StudyModel) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             TabTitle(
                 "${run.ids.size}문제 중 ${run.ids.size - missed.size}문제를 맞혔습니다",
-                if (missed.isEmpty()) "모두 맞혔습니다." else "틀린 문제를 누르면 그 카드가 열립니다.",
+                if (missed.isEmpty()) "모두 맞혔습니다." else "틀린 문제를 누르면 그 문제가 나온 카드나 과정이 열립니다.",
             )
-            val cards = missed.map { model.card(it.cardId) }.distinct()
             for (quiz in missed) {
-                val card = model.card(quiz.cardId)
                 Column(
                     Modifier
                         .padding(bottom = 8.dp)
                         .fillMaxWidth()
                         .clip(PANEL)
                         .background(LocalCodeColors.current.background)
-                        .clickable(role = Role.Button) { model.open(card, cards) }
+                        .clickable(role = Role.Button) { model.openSource(quiz, missed) }
                         .heightIn(min = 56.dp)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     Arrangement.Center,
                 ) {
-                    Text(card.title, style = MaterialTheme.typography.titleMedium)
+                    Text(model.sourceTitle(quiz), style = MaterialTheme.typography.titleMedium)
                     Text(
                         inlineCode(quiz.ask),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

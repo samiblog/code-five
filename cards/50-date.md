@@ -21,6 +21,32 @@ print(d + timedelta(days=10))
 
 - 핵심: `print(d + timedelta(days=10))`
 
+### 자세히
+
+- **읽는 법:** `date(2026, 12, 24)`는 연, 월, 일입니다. `timedelta(days=10)`은 열흘이라는 길이이고, 날짜에 더하면 새 날짜가 됩니다. 달과 해가 넘어가는 것은 알아서 합니다.
+- **날짜끼리 빼기:** 결과는 `timedelta`이고 `.days`로 날 수를 읽습니다. 앞뒤는 `<`로 견줍니다.
+- **글과 바꾸기:** `date.fromisoformat("2026-12-24")`로 읽고, `d.strftime("%Y.%m.%d")`로 적습니다. 다른 모양의 글은 `datetime.strptime(글, 모양)`으로 읽습니다.
+- **한 달 뒤:** `timedelta`에는 달이 없습니다. 달마다 날 수가 다르기 때문입니다. 이달 첫날은 `d.replace(day=1)`로 구합니다.
+- **시각과 시간대:** 시각까지 필요하면 `datetime`을 씁니다. 시간대는 `zoneinfo`의 `ZoneInfo("Asia/Seoul")`을 붙입니다.
+
+```python
+from datetime import date
+
+d = date.fromisoformat("2026-12-24")
+end = date(2026, 12, 31)
+print((end - d).days, d < end)
+print(d.strftime("%Y.%m.%d"))
+print("월화수목금토일"[d.weekday()])
+print(d.replace(day=1))
+```
+
+```text
+7 True
+2026.12.24
+목
+2026-12-01
+```
+
 ## JavaScript
 
 ```javascript
@@ -32,6 +58,31 @@ console.log(later.toString());
 
 - 핵심: `const later = d.add({ days: 10 });`
 - 가릴 곳: `d.add({ days: 10 })`
+
+### 자세히
+
+- **읽는 법:** `Temporal.PlainDate`는 시각 없이 날짜만 담는 타입입니다. `from`이 글을 날짜로 바꾸고, `add({ days: 10 })`이 열흘 뒤의 새 날짜를 돌려줍니다. `d`는 그대로입니다.
+- **빼기와 견주기:** `subtract({ months: 1 })`로 한 달 전을 구하고, `a.until(b).days`로 며칠 사이인지 봅니다. `Temporal.PlainDate.compare(a, b)`는 앞이면 `-1`입니다.
+- **필드:** `year`, `month`, `day`로 꺼냅니다. `month`는 1월이 `1`입니다. `dayOfWeek`는 월요일이 `1`입니다.
+- **달 끝:** 1월 31일에 한 달을 더하면 2월의 마지막 날로 맞춰집니다.
+- **어디서 되나:** Node는 26부터 바로 쓸 수 있습니다. 브라우저에서 쓸 때는 지원하는지 먼저 확인합니다.
+
+```javascript
+const PD = Temporal.PlainDate;
+const a = PD.from("2026-12-24");
+const b = PD.from("2027-01-03");
+console.log(a.until(b).days, a.dayOfWeek);
+const end = PD.from("2026-01-31");
+const next = end.add({ months: 1 });
+console.log(next.toString());
+console.log(PD.compare(a, b));
+```
+
+```text
+10 4
+2026-02-28
+-1
+```
 
 ## Kotlin
 
@@ -46,6 +97,38 @@ fun main() {
 
 - 핵심: `println(d.plusDays(10))`
 - 가릴 곳: `d.plusDays(10)`
+
+### 자세히
+
+- **읽는 법:** `LocalDate.of(2026, 12, 24)`는 연, 월, 일로 날짜를 만듭니다. `plusDays(10)`은 열흘 뒤의 새 날짜를 돌려주고 `d`는 그대로 둡니다. 달과 해가 넘어가는 것은 알아서 맞춥니다.
+- **더하고 빼기:** `plusMonths(1)`, `minusYears(1)` 등이 있습니다. 1월 31일에 한 달을 더하면 2월의 마지막 날이 됩니다.
+- **사이의 날수:** `ChronoUnit.DAYS.between(a, b)`가 `a`에서 `b`까지 며칠인지 줍니다. 앞뒤는 `a < b`로 바로 견줍니다.
+- **글에서 읽고 글로 쓰기:** `LocalDate.parse("2026-12-24")`는 연-월-일 모양을 읽습니다. 다른 모양은 `DateTimeFormatter.ofPattern("yyyy.MM.dd")`로 정합니다. `MM`은 달이고, 소문자 `mm`은 분입니다.
+- **오늘:** `LocalDate.now()`입니다.
+
+```kotlin
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+
+fun main() {
+    val a = LocalDate.parse("2027-01-31")
+    val b = a.plusMonths(1)
+    println(b)
+    println(ChronoUnit.DAYS.between(a, b))
+    val f = DateTimeFormatter
+        .ofPattern("yyyy.MM.dd")
+    println(b.format(f))
+    println(b.dayOfWeek)
+}
+```
+
+```text
+2027-02-28
+28
+2027.02.28
+SUNDAY
+```
 
 ## Go
 
@@ -68,6 +151,36 @@ func main() {
 - 핵심: `later := d.AddDate(0, 0, 10)`
 - 가릴 곳: `d.AddDate(0, 0, 10)`
 
+### 자세히
+
+- **읽는 법:** `time.Date`는 해, 달, 날, 시, 분, 초, 나노초, 시간대를 차례로 받습니다. `AddDate(0, 0, 10)`은 더할 해, 달, 날입니다. 음수를 넣으면 앞 날짜로 갑니다. 원래 `d`는 바뀌지 않습니다.
+- **모양 외우기:** `2006-01-02 15:04:05`가 기준입니다. 달 1, 날 2, 시 3(15), 분 4, 초 5, 해 6으로 이어진다고 외우면 쉽습니다. 날짜만 필요하면 `time.DateOnly`라는 상수를 써도 됩니다.
+- **글에서 읽기:** `time.Parse("2006-01-02", "2026-12-24")`가 날짜와 오류를 돌려줍니다. 앞이 모양, 뒤가 읽을 글입니다.
+- **날수 세기:** `b.Sub(a)`는 두 시각의 차이를 `Duration`으로 줍니다. `.Hours() / 24`로 날수를 구합니다. 앞뒤는 `Before`, `After`로 묻습니다.
+- **달을 더할 때:** 1월 31일에 한 달을 더하면 2월 31일이 없어서 3월 3일로 넘어갑니다. 달의 끝 날을 다룰 때 조심합니다.
+
+```go
+import "time"
+
+func main() {
+	day := time.DateOnly
+	a, _ := time.Parse(day, "2026-12-24")
+	b, _ := time.Parse(day, "2027-01-03")
+	fmt.Println(b.Sub(a).Hours() / 24)
+	fmt.Println(a.Before(b))
+
+	end, _ := time.Parse(day, "2026-01-31")
+	next := end.AddDate(0, 1, 0)
+	fmt.Println(next.Format(day))
+}
+```
+
+```text
+10
+true
+2026-03-03
+```
+
 ## Dart
 
 ```dart
@@ -80,6 +193,32 @@ void main() {
 
 - 핵심: `final later = d.add(Duration(days: 10));`
 - 가릴 곳: `d.add(Duration(days: 10))`
+
+### 자세히
+
+- **읽는 법:** `DateTime.utc(2026, 12, 24)`는 세계 표준시로 그날 0시입니다. `Duration(days: 10)`은 열흘이라는 길이이고, `add`는 더한 새 날짜를 돌려줍니다.
+- **나눠 읽기:** `d.year`, `d.month`, `d.day`로 꺼냅니다. `d.weekday`는 월요일이 1, 일요일이 7입니다.
+- **두 날짜 사이:** `b.difference(a).inDays`가 며칠 차이인지 줍니다. 앞뒤는 `isBefore`와 `isAfter`로 봅니다.
+- **한 달 더하기:** `Duration`에는 달이 없습니다. `DateTime.utc(d.year, d.month + 1, d.day)`로 새로 만듭니다. 13월은 다음 해 1월로 넘어가고, 2월 31일처럼 없는 날은 3월로 밀립니다.
+- **글에서 읽기:** `DateTime.parse("2026-12-24")`가 됩니다. 이때는 컴퓨터가 있는 곳의 시각으로 읽습니다.
+
+```dart
+void main() {
+  final a = DateTime.utc(2026, 12, 24);
+  final b = DateTime.utc(2027, 1, 3);
+  print(b.difference(a).inDays);
+  print(a.weekday);
+  final next = DateTime.utc(
+    a.year, a.month + 1, a.day);
+  print("${next.year}-${next.month}");
+}
+```
+
+```text
+10
+4
+2027-1
+```
 
 ## 눈여겨볼 차이
 

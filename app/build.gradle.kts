@@ -20,9 +20,9 @@ android {
         applicationId = "io.github.samiblog.codefive"
         minSdk = 26
         targetSdk = 36
-        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 3
-        versionName = "0.3.0"
-        buildConfigField("String", "CARDS_URL", "\"https://raw.githubusercontent.com/samiblog/code-five/cards/v1/cards.txt\"")
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 4
+        versionName = "0.4.0"
+        buildConfigField("String", "CARDS_URL", "\"https://raw.githubusercontent.com/samiblog/code-five/cards/v2/cards.txt\"")
         manifestPlaceholders["cleartext"] = "false"
     }
 
@@ -52,8 +52,8 @@ android {
         compose = true
         buildConfig = true
     }
-    // 카드 마크다운을 그대로 앱 안에 담는다.
-    sourceSets["main"].assets.directories.add("../cards")
+    // 카드와 과정의 마크다운을 그대로 앱 안에 담는다.
+    sourceSets["main"].assets.directories.addAll(listOf("../cards", "../lessons"))
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false

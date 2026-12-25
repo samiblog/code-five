@@ -42,14 +42,17 @@ fun App(model: StudyModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             val wide = isWide()
-            BackHandler(model.screen != Screen.TODAY) { model.back(wide) }
+            BackHandler(model.screen != Screen.TODAY) { model.back() }
             when (model.screen) {
                 Screen.TODAY -> Tabs(model) { TodayTab(model, wide, it) }
                 Screen.CARDS -> Tabs(model) { CardsTab(model, wide, it) }
+                Screen.LANGS -> Tabs(model) { LangsTab(model, wide, it) }
                 Screen.QUIZZES -> Tabs(model) { QuizTab(model, wide, it) }
                 Screen.STUDY -> StudyScreen(model, wide)
                 Screen.STUDY_DONE -> StudyDone(model)
                 Screen.BROWSE -> key(model.browseCards) { BrowseScreen(model, wide) }
+                Screen.LANG -> LangScreen(model, wide)
+                Screen.LESSON -> model.lesson?.let { key(it.id) { LessonScreen(model, it) } }
                 Screen.QUIZ -> QuizScreen(model, wide)
                 Screen.QUIZ_DONE -> QuizDone(model)
             }
@@ -57,7 +60,7 @@ fun App(model: StudyModel) {
     }
 }
 
-private val TABS = listOf(Screen.TODAY to "오늘", Screen.CARDS to "카드", Screen.QUIZZES to "퀴즈")
+private val TABS = listOf(Screen.TODAY to "오늘", Screen.CARDS to "카드", Screen.LANGS to "언어", Screen.QUIZZES to "퀴즈")
 
 /** 세 갈래의 첫 화면. 갈래를 고르는 줄은 엄지가 닿는 맨 아래에 둔다. */
 @Composable
@@ -103,11 +106,7 @@ private fun StudyScreen(model: StudyModel, wide: Boolean) {
         TopLine(card.topic, session.index, session.ids.size)
         CardView(card, masked, session.stage, model, wide, Modifier.weight(1f))
         BottomBar {
-            if (model.openLang != null && !wide) {
-                BackButton("핵심 보기") { model.back(wide) }
-            } else if (session.stage != Stage.CHECK) {
-                BackButton("나가기") { model.back(wide) }
-            }
+            if (session.stage != Stage.CHECK) BackButton("나가기") { model.back() }
             when (session.stage) {
                 Stage.LOOK -> MainButton("가려 맞히기", Modifier.weight(1f)) { model.advance(Stage.GUESS) }
                 Stage.GUESS -> MainButton("답 확인하기", Modifier.weight(1f)) { model.advance(Stage.CHECK) }
@@ -129,7 +128,6 @@ private fun BrowseScreen(model: StudyModel, wide: Boolean) {
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { model.browse(it) } }
     fun turn(by: Int) {
         val to = (pager.targetPage + by).coerceIn(cards.indices)
-        model.openLang = null
         scope.launch { pager.animateScrollToPage(to) }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = EDGE)) {
@@ -138,15 +136,12 @@ private fun BrowseScreen(model: StudyModel, wide: Boolean) {
             pager,
             Modifier.weight(1f),
             pageSpacing = EDGE,
-            // 한 언어의 코드를 보는 동안에는 옆으로 밀면 언어가 바뀐다.
-            userScrollEnabled = wide || model.openLang == null,
-        ) { page -> CardView(cards[page], null, Stage.LOOK, model, wide) }
+        ) { page ->
+            val only = model.onlyLang
+            if (only != null) SyntaxPage(cards[page], only, model::compareAll) else CardView(cards[page], null, Stage.LOOK, model, wide)
+        }
         BottomBar {
-            if (model.openLang != null && !wide) {
-                BackButton("핵심 보기") { model.back(wide) }
-            } else {
-                BackButton("목록") { model.back(wide) }
-            }
+            BackButton(if (model.fromLesson) "과정으로" else "목록") { model.back() }
             SecondButton("이전", Modifier.weight(1f), pager.targetPage > 0) { turn(-1) }
             SecondButton("다음", Modifier.weight(1f), pager.targetPage < cards.lastIndex) { turn(1) }
         }

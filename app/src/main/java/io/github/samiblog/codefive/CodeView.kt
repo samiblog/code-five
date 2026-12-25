@@ -1,6 +1,7 @@
 package io.github.samiblog.codefive
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -120,13 +121,12 @@ fun LangLabel(lang: Lang, lacks: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** 언어 이름과 코드 전체 */
+/** 코드 전체와, 핵심 줄 표시 */
 @Composable
-fun CodeBlock(lang: Lang, sample: Sample, size: TextUnit, mask: Mask, modifier: Modifier = Modifier, label: Boolean = true) {
+fun CodeBlock(lang: Lang, sample: Sample, size: TextUnit, mask: Mask) {
     val colors = LocalCodeColors.current
     val shown = remember(sample) { showCode(sample) }
-    Column(modifier.fillMaxWidth()) {
-        if (label) LangLabel(lang, sample.lack.isNotEmpty(), Modifier.padding(start = CODE_PADDING, bottom = 4.dp))
+    Column(Modifier.fillMaxWidth()) {
         Text(
             codeText(lang, shown, mask, markKey = true),
             Modifier
@@ -140,4 +140,82 @@ fun CodeBlock(lang: Lang, sample: Sample, size: TextUnit, mask: Mask, modifier: 
     }
 }
 
-fun codeHeight(sample: Sample, lineHeight: Dp): Dp = sample.code.split("\n").size * lineHeight + CODE_PADDING * 2 + 24.dp
+fun codeHeight(sample: Sample, lineHeight: Dp): Dp = sample.code.split("\n").size * lineHeight + CODE_PADDING * 2 + LABEL_HEIGHT
+
+/** 누르면 설명이 펼쳐지는 언어 이름 줄의 높이 */
+val LABEL_HEIGHT = 40.dp
+
+/** 언어 이름과, 오른쪽 끝에 설명을 펼치고 접는 표시. 줄 전체를 누른다. */
+@Composable
+fun LangRow(lang: Lang, lacks: Boolean, open: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        LangLabel(lang, lacks, Modifier.weight(1f))
+        Text(
+            if (open) "접기 ▴" else "자세히 ▾",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+/** 핵심 표시 없이 보여 주는 코드. 글자 크기는 [size]를 주지 않으면 이 코드에 맞춘다. */
+@Composable
+fun PlainCode(lang: Lang, code: String, modifier: Modifier = Modifier, size: TextUnit? = null) {
+    val colors = LocalCodeColors.current
+    val shown = remember(code) { Shown(code.replace("\t", "    "), IntRange.EMPTY, null) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        Text(
+            codeText(lang, shown, Mask.NONE, markKey = false),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.background).padding(CODE_PADDING),
+            color = colors.text,
+            style = codeStyle(size ?: fittedCodeSize(remember(shown) { listOf(shown.text) }, maxWidth)),
+        )
+    }
+}
+
+private const val STOPS = "오류: "
+
+/** 코드의 출력. 일부러 멈추는 코드는 오류에 나오는 말을 보여 준다. */
+@Composable
+fun CodeResult(text: String, modifier: Modifier = Modifier) {
+    val colors = LocalCodeColors.current
+    val stops = text.startsWith(STOPS)
+    Column(modifier.fillMaxWidth().padding(horizontal = CODE_PADDING)) {
+        Text(
+            if (stops) "실행하면 오류가 납니다" else "출력",
+            Modifier.padding(top = 6.dp, bottom = 2.dp),
+            color = if (stops) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+        )
+        BoxWithConstraints {
+            val size = fittedCodeSize(remember(text) { listOf(text) }, maxWidth + CODE_PADDING * 2)
+            Text(text.removePrefix(STOPS), color = colors.text, style = codeStyle(size))
+        }
+    }
+}
+
+/** 한 언어의 문법을 풀어 쓴 설명과 예제 */
+@Composable
+fun DetailBody(lang: Lang, detail: Detail, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        for (note in detail.notes) NoteText(note, Modifier.padding(top = 10.dp))
+        Text(
+            "예제",
+            Modifier.padding(top = 12.dp, bottom = 4.dp),
+            color = LocalCodeColors.current.langs.getValue(lang),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        PlainCode(lang, detail.code)
+        CodeResult(detail.output)
+    }
+}
+
+@Composable
+fun NoteText(note: Note, modifier: Modifier = Modifier) {
+    Text(
+        inlineCode("**${note.title}** ${note.body}"),
+        modifier,
+        style = MaterialTheme.typography.bodyLarge,
+    )
+}

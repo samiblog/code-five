@@ -68,11 +68,16 @@ fun TodayTab(model: StudyModel, wide: Boolean, modifier: Modifier) {
             }
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(EDGE)) {
-                    UpNext(model, next, Modifier.weight(1f))
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(EDGE)) {
+                        UpNext(model, next, Modifier)
+                        NextLesson(model)
+                    }
                     Progress(model, Modifier.weight(1f))
                 }
             } else {
                 UpNext(model, next, Modifier)
+                Spacer(Modifier.height(EDGE))
+                NextLesson(model)
                 Spacer(Modifier.height(EDGE))
                 Progress(model, Modifier)
             }
@@ -104,6 +109,21 @@ private fun UpNext(model: StudyModel, next: List<Card>, modifier: Modifier) {
                 )
             }
         }
+    }
+}
+
+/** 한 언어 과정에서 이어서 배울 것. 아직 시작하지 않았으면 언어 화면으로 이끈다. */
+@Composable
+private fun NextLesson(model: StudyModel) {
+    val next = model.nextLesson
+    Panel(Modifier.clip(PANEL).clickable(role = Role.Button) { if (next != null) model.openLesson(next) else model.go(Screen.LANGS) }) {
+        Text("한 언어씩 배우기", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (next != null) LangLabel(next.lang, false, Modifier.padding(top = 8.dp))
+        Text(
+            keepWords(next?.let { "${it.number}. ${it.title}" } ?: "언어를 골라 기초부터 차례로 배웁니다."),
+            Modifier.padding(top = 2.dp),
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 
@@ -212,7 +232,7 @@ private fun about(filter: CardFilter, count: Int): String = when (filter) {
 }
 
 @Composable
-private fun TopicRow(topic: String, count: Int, open: Boolean, canToggle: Boolean, onToggle: () -> Unit) {
+fun TopicRow(topic: String, count: Int, open: Boolean, canToggle: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -240,7 +260,7 @@ private fun TopicRow(topic: String, count: Int, open: Boolean, canToggle: Boolea
 }
 
 @Composable
-private fun CardRow(card: Card, status: String, onClick: () -> Unit) {
+fun CardRow(card: Card, status: String, lacks: List<Lang> = card.lacks, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -259,9 +279,9 @@ private fun CardRow(card: Card, status: String, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        if (card.lacks.isNotEmpty()) {
+        if (lacks.isNotEmpty()) {
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (lang in card.lacks) {
+                for (lang in lacks) {
                     Text(
                         lang.label,
                         color = LocalCodeColors.current.langs.getValue(lang),

@@ -5,4 +5,4 @@ set -e
 found=$(git ls-remote origin refs/heads/cards)
 [ -n "$found" ] || exit 0
 git fetch -q --depth 1 origin cards
-git show FETCH_HEAD:v1/cards.txt > "$1"
+git show FETCH_HEAD:v2/cards.txt > "$1" 2>/dev/null || : > "$1"

@@ -14,21 +14,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,14 +32,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 /** 안드로이드의 창 크기 구분에서 600dp부터 넓은 화면으로 본다. 폴드 5를 펼치면 여기에 든다. */
 val WIDE = 600.dp
@@ -66,53 +56,86 @@ fun CardView(card: Card, masked: Lang?, stage: Stage, model: StudyModel, wide: B
             else -> Mask.ANSWER
         }
     }
-    val openLang = model.openLang
     BoxWithConstraints(modifier.fillMaxSize()) {
         val width = maxWidth
         val height = maxHeight
         key(card.id) {
-            when {
-                wide -> WideCard(card, maskOf, masked, stage, model, width, height)
-                openLang != null -> LangPager(card, maskOf, openLang, { model.openLang = it }, width)
-                else -> NarrowCard(card, maskOf, stage, { model.openLang = it }, width)
-            }
+            if (wide) WideCard(card, maskOf, masked, stage, model, width, height) else NarrowCard(card, maskOf, stage, model, width)
         }
     }
 }
 
+/** 접은 화면: 언어마다 핵심 한 줄. 누르면 그 자리에서 코드 전체와 자세한 설명이 펼쳐진다. */
 @Composable
-private fun NarrowCard(card: Card, maskOf: (Lang) -> Mask, stage: Stage, onOpenLang: (Lang) -> Unit, width: Dp) {
+private fun NarrowCard(card: Card, maskOf: (Lang) -> Mask, stage: Stage, model: StudyModel, width: Dp) {
     val size = fittedCodeSize(remember(card) { card.samples.values.map { it.key } }, width - STRIPE)
     val colors = LocalCodeColors.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         CardHead(card)
         for ((lang, sample) in card.samples) {
-            val shown = remember(sample) { showKey(sample) }
+            val open = lang in model.openLangs
             val stripe = colors.langs.getValue(lang)
             Column(
                 Modifier
                     .padding(top = 8.dp)
                     .fillMaxWidth()
                     .clip(PANEL)
-                    .background(colors.background)
-                    .drawBehind { drawRect(stripe, size = Size(STRIPE.toPx(), this.size.height)) }
-                    .clickable(onClickLabel = "코드 전체 보기", role = Role.Button) { onOpenLang(lang) }
-                    .padding(start = STRIPE + CODE_PADDING, end = CODE_PADDING, top = 7.dp, bottom = 7.dp),
+                    .background(if (open) MaterialTheme.colorScheme.background else colors.background)
+                    .drawBehind { drawRect(stripe, size = Size(STRIPE.toPx(), this.size.height)) },
             ) {
-                LangLabel(lang, sample.lack.isNotEmpty())
-                Text(codeText(lang, shown, maskOf(lang), markKey = false), color = colors.text, style = codeStyle(size))
-                // 가리고 있는 언어의 설명에는 답이 들어 있을 수 있어서 함께 감춘다.
-                if (maskOf(lang) != Mask.HIDDEN) Lack(sample.lack)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(onClickLabel = if (open) "접기" else "자세히 보기", role = Role.Button) { model.toggleLang(lang) }
+                        .padding(start = STRIPE + CODE_PADDING, end = CODE_PADDING, top = 7.dp, bottom = 7.dp),
+                ) {
+                    LangRow(lang, sample.lack.isNotEmpty(), open)
+                    if (!open) {
+                        val shown = remember(sample) { showKey(sample) }
+                        Text(codeText(lang, shown, maskOf(lang), markKey = false), color = colors.text, style = codeStyle(size))
+                        // 가리고 있는 언어의 설명에는 답이 들어 있을 수 있어서 함께 감춘다.
+                        if (maskOf(lang) != Mask.HIDDEN) Lack(sample.lack)
+                    }
+                }
+                if (open) {
+                    Column(Modifier.padding(start = STRIPE + 4.dp, end = 4.dp, bottom = 12.dp)) {
+                        val full = fittedCodeSize(remember(sample) { listOf(showCode(sample).text) }, width - STRIPE - 8.dp)
+                        CodeBlock(lang, sample, full, maskOf(lang))
+                        Explained(lang, sample, maskOf(lang), Modifier.padding(horizontal = 6.dp))
+                    }
+                }
             }
         }
-        Text(
-            "언어를 누르면 코드 전체가 나옵니다.",
-            Modifier.padding(top = 8.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
         if (stage != Stage.GUESS) Notes(card)
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** 코드 아래에 펼치는 것: 없는 기능의 대신, 자세한 설명, 예제. 답을 맞히는 동안에는 감춘다. */
+@Composable
+private fun Explained(lang: Lang, sample: Sample, mask: Mask, modifier: Modifier = Modifier) {
+    if (mask == Mask.HIDDEN) {
+        Lack("답을 확인하면 설명이 나옵니다.", modifier)
+        return
+    }
+    Lack(sample.lack, modifier)
+    sample.detail?.let { DetailBody(lang, it, modifier) }
+}
+
+/** 카드 한 장에서 한 언어의 문법만 자세히 본다. */
+@Composable
+fun SyntaxPage(card: Card, lang: Lang, onCompare: () -> Unit) {
+    val sample = card.samples.getValue(lang)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val size = fittedCodeSize(remember(sample) { listOf(showCode(sample).text) }, maxWidth)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            CardHead(card)
+            LangLabel(lang, sample.lack.isNotEmpty(), Modifier.padding(start = CODE_PADDING, top = 12.dp, bottom = 4.dp))
+            CodeBlock(lang, sample, size, Mask.NONE)
+            CodeResult(card.output)
+            Explained(lang, sample, Mask.NONE, Modifier.padding(top = 4.dp))
+            SecondButton("다섯 언어로 견주기", Modifier.fillMaxWidth().padding(vertical = 16.dp), onClick = onCompare)
+        }
     }
 }
 
@@ -135,8 +158,8 @@ private fun WideCard(
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
             if (split != null) {
-                CodeColumn(card, Lang.entries.take(split), size, maskOf, Modifier.weight(1f))
-                CodeColumn(card, Lang.entries.drop(split), size, maskOf, Modifier.weight(1f))
+                CodeColumn(card, Lang.entries.take(split), size, maskOf, model, Modifier.weight(1f))
+                CodeColumn(card, Lang.entries.drop(split), size, maskOf, model, Modifier.weight(1f))
             } else {
                 // 다섯 언어가 한 화면에 다 들어가지 않으면 두 언어를 골라 나란히 견준다.
                 val left = model.leftLang
@@ -147,8 +170,8 @@ private fun WideCard(
                     remember(card, left, right) { listOf(left, right).map { showCode(card.samples.getValue(it)).text } },
                     column,
                 )
-                Chosen(card, left, pair, maskOf, Modifier.weight(1f)) { model.compare(true, it, right) }
-                Chosen(card, right, pair, maskOf, Modifier.weight(1f)) { model.compare(false, it, right) }
+                Chosen(card, left, pair, maskOf, model, Modifier.weight(1f)) { model.compare(true, it, right) }
+                Chosen(card, right, pair, maskOf, model, Modifier.weight(1f)) { model.compare(false, it, right) }
             }
         }
         if (split == null && card.lacks.isNotEmpty() && stage != Stage.GUESS) {
@@ -172,13 +195,14 @@ private fun Chosen(
     lang: Lang,
     size: TextUnit,
     maskOf: (Lang) -> Mask,
+    model: StudyModel,
     modifier: Modifier,
     onChoose: (Lang) -> Unit,
 ) {
     Column(modifier) {
         LangTabs(lang, onChoose)
         Spacer(Modifier.height(4.dp))
-        CodeBlock(lang, card.samples.getValue(lang), size, maskOf(lang), label = false)
+        Opening(lang, card.samples.getValue(lang), size, maskOf(lang), model)
     }
 }
 
@@ -194,38 +218,28 @@ private fun splitColumns(card: Card, lineHeight: Dp, room: Dp): Int? {
 }
 
 @Composable
-private fun CodeColumn(card: Card, langs: List<Lang>, size: TextUnit, maskOf: (Lang) -> Mask, modifier: Modifier) {
+private fun CodeColumn(card: Card, langs: List<Lang>, size: TextUnit, maskOf: (Lang) -> Mask, model: StudyModel, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(GAP)) {
-        for (lang in langs) {
-            val sample = card.samples.getValue(lang)
-            Column {
-                CodeBlock(lang, sample, size, maskOf(lang))
-                if (maskOf(lang) != Mask.HIDDEN) Lack(sample.lack, Modifier.padding(horizontal = CODE_PADDING))
-            }
-        }
+        for (lang in langs) Opening(lang, card.samples.getValue(lang), size, maskOf(lang), model, showLack = true)
     }
 }
 
-/** 접은 화면에서 한 언어의 코드 전체. 언어 이름을 누르거나 옆으로 밀어 바꿔 본다. */
+/** 펼친 화면의 한 언어: 누르면 코드 아래로 설명이 펼쳐진다. */
 @Composable
-private fun LangPager(card: Card, maskOf: (Lang) -> Mask, openLang: Lang, onOpenLang: (Lang) -> Unit, width: Dp) {
-    val pager = rememberPagerState(openLang.ordinal) { Lang.entries.size }
-    val scope = rememberCoroutineScope()
-    val report by rememberUpdatedState(onOpenLang)
-    val size = fittedCodeSize(remember(card) { card.samples.values.map { showCode(it).text } }, width)
-    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { report(Lang.entries[it]) } }
-    Column(Modifier.fillMaxSize()) {
-        Spacer(Modifier.height(8.dp))
-        LangTabs(Lang.entries[pager.currentPage]) { scope.launch { pager.animateScrollToPage(it.ordinal) } }
-        HorizontalPager(pager, verticalAlignment = Alignment.Top, pageSpacing = GAP) { page ->
-            val lang = Lang.entries[page]
-            val sample = card.samples.getValue(lang)
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
-                CodeBlock(lang, sample, size, maskOf(lang), label = false)
-                if (maskOf(lang) != Mask.HIDDEN) Lack(sample.lack, Modifier.padding(horizontal = CODE_PADDING))
-                Output(card.output)
-                Spacer(Modifier.height(16.dp))
-            }
+private fun Opening(lang: Lang, sample: Sample, size: TextUnit, mask: Mask, model: StudyModel, showLack: Boolean = false) {
+    val open = lang in model.openLangs
+    Column {
+        Column(
+            Modifier.clip(RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = if (open) "접기" else "자세히 보기", role = Role.Button) { model.toggleLang(lang) },
+        ) {
+            LangRow(lang, sample.lack.isNotEmpty(), open, Modifier.heightIn(min = LABEL_HEIGHT).padding(horizontal = CODE_PADDING))
+            CodeBlock(lang, sample, size, mask)
+        }
+        if (open) {
+            Explained(lang, sample, mask, Modifier.padding(horizontal = 4.dp))
+        } else if (showLack && mask != Mask.HIDDEN) {
+            Lack(sample.lack, Modifier.padding(horizontal = CODE_PADDING))
         }
     }
 }
@@ -292,14 +306,6 @@ private fun Notes(card: Card) {
     Output(card.output)
     Heading("눈여겨볼 차이")
     for (note in card.notes) {
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(inlineCode(note.title)) }
-                append(" ")
-                append(inlineCode(note.body))
-            },
-            Modifier.padding(bottom = 12.dp),
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        NoteText(note, Modifier.padding(bottom = 12.dp))
     }
 }

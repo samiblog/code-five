@@ -1,4 +1,7 @@
-"""카드의 형식을 살피고, 다섯 언어를 모두 실행해 출력이 같은지 확인한다."""
+"""카드의 형식을 살피고, 다섯 언어를 모두 실행해 출력이 같은지 확인한다.
+
+카드 번호를 적으면 그 카드만 실행한다: python3 tools/check_cards.py 53 54
+"""
 import subprocess
 import sys
 import tempfile
@@ -51,6 +54,7 @@ for name, args in [("python3", ["--version"]), ("node", ["--version"]), ("go", [
     print(subprocess.run([c.tool(name), *args], capture_output=True, text=True).stdout.strip())
 print("Kotlin", c.KOTLIN_VERSION)
 
+cards = [k for k in cards if not sys.argv[1:] or k["번호"] in sys.argv[1:]]
 jobs = [(f"c{int(k['번호']):02d}_{l.lower()}", l, v["code"]) for k in cards for l, v in k["langs"].items()]
 with tempfile.TemporaryDirectory() as work:
     results = c.run_all(jobs, work)

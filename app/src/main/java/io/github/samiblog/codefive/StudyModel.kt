@@ -12,7 +12,13 @@ import java.time.LocalDate
 import kotlin.random.Random
 import kotlinx.coroutines.launch
 
-enum class Screen { TODAY, CARDS, QUIZZES, STUDY, STUDY_DONE, BROWSE, QUIZ, QUIZ_DONE }
+enum class Screen { TODAY, CARDS, LANGS, QUIZZES, STUDY, STUDY_DONE, BROWSE, QUIZ, QUIZ_DONE, LANG, LESSON }
+
+/** 아래 메뉴에 있는 첫 화면들. 새로 받은 카드로 바꾸는 일은 여기서만 한다. */
+val TAB_SCREENS = listOf(Screen.TODAY, Screen.CARDS, Screen.LANGS, Screen.QUIZZES)
+
+/** 언어 화면에서 보는 것: 차례로 배우는 과정, 또는 카드마다 이 언어의 문법만 */
+enum class LangPart(val label: String) { COURSE("과정"), SYNTAX("문법 모음") }
 
 /** 카드 목록에서 골라 보는 방법 */
 enum class CardFilter(val label: String) { ALL("전체"), CONFUSED("헷갈린 카드"), LACKS("없는 기능") }
@@ -35,6 +41,8 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
         private set
     var quizLog by mutableStateOf(decodeQuiz(prefs.getString(QUIZ, "").orEmpty(), deck.quizById.keys))
         private set
+    var course by mutableStateOf(decodeCourse(prefs.getString(COURSE, "").orEmpty()))
+        private set
     var today by mutableStateOf(LocalDate.now().toEpochDay())
         private set
     var screen by mutableStateOf(Screen.TODAY)
@@ -54,8 +62,30 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
         private set
     var quizScope by mutableStateOf(SCOPE_ALL)
 
-    /** 접은 화면에서 코드 전체를 보고 있는 언어. null이면 핵심 다섯 줄을 본다. */
-    var openLang by mutableStateOf<Lang?>(null)
+    /** 보고 있는 카드에서 자세한 설명을 펼친 언어들 */
+    var openLangs by mutableStateOf(setOf<Lang>())
+        private set
+
+    /** 언어 화면에서 고른 언어와 갈래 */
+    var lang by mutableStateOf(Lang.PYTHON)
+        private set
+    var langPart by mutableStateOf(LangPart.COURSE)
+
+    /** 카드에서 이 언어의 문법만 보고 있으면 그 언어. null이면 다섯 언어를 견준다. */
+    var onlyLang by mutableStateOf<Lang?>(null)
+        private set
+
+    /** 한 언어의 문법에서 다섯 언어 견주기로 넘어왔으면, 돌아갈 언어 */
+    private var comparedFrom: Lang? = null
+
+    /** 보고 있는 과정과, 그 안의 문제마다 고른 답 */
+    var lesson by mutableStateOf<Lesson?>(null)
+        private set
+    var lessonPicks by mutableStateOf(mapOf<String, Int>())
+        private set
+    var lessonSeed = 1
+        private set
+    private var lessonFrom = Screen.LANG
 
     /** 펼친 화면에서 견주는 두 언어. 오른쪽을 고르지 않았으면 null이고, 가린 언어나 JavaScript를 보여 준다. */
     var leftLang by mutableStateOf(Lang.PYTHON)
@@ -87,7 +117,13 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
     val upNext: List<Card>
         get() = (study.session?.let { it.ids.drop(it.index) } ?: startSession(ids, study, today)?.ids).orEmpty().map(::card)
 
-    fun card(id: String) = cards.first { it.id == id }
+    fun card(id: String) = deck.cardById.getValue(id)
+
+    fun lessons(lang: Lang) = deck.lessons.getValue(lang)
+
+    /** 마지막으로 배운 언어에서 이어서 배울 과정. 아직 과정을 연 적이 없으면 null */
+    val nextLesson: Lesson?
+        get() = course.last?.let(deck.lessonById::get)?.let { course.next(lessons(it.lang)) }
 
     fun quiz(id: String) = deck.quizById.getValue(id)
 
@@ -129,7 +165,7 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
     /** 받아 둔 카드로 바꾼다. 카드나 퀴즈를 보는 동안에는 바꾸지 않고, 학습 기록은 건드리지 않는다. */
     private fun useWaiting() {
         val next = waiting ?: return
-        if (screen != Screen.TODAY && screen != Screen.CARDS && screen != Screen.QUIZZES) return
+        if (screen !in TAB_SCREENS) return
         val old = deck
         val run = carryRun(quizLog.run, old, next)
         if (run != quizLog.run) saveQuiz(quizLog.copy(run = run))
@@ -140,9 +176,9 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
         browseCards = next.cards
         browseIndex = 0
         val day = LocalDate.now().toEpochDay()
-        val before = checkup.news.takeIf { checkup.newsDay == day } ?: News(0, 0)
+        val before = checkup.news.takeIf { checkup.newsDay == day } ?: News()
         val news = newsBetween(old, next)
-        saveCheckup(checkup.copy(newsDay = day, news = News(before.added + news.added, before.changed + news.changed)))
+        saveCheckup(checkup.copy(newsDay = day, news = News(before.added + news.added, before.changed + news.changed, before.lessons + news.lessons)))
     }
 
     fun startOrResume() {
@@ -154,7 +190,7 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
 
     fun advance(stage: Stage) {
         val session = study.session ?: return
-        openLang = null
+        openLangs = emptySet()
         if (stage == Stage.GUESS) rightLang = null
         save(study.copy(session = session.copy(stage = stage)))
     }
@@ -176,8 +212,11 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
         openTopics = if (topic in openTopics) openTopics - topic else openTopics + topic
     }
 
-    fun open(card: Card, among: List<Card>) {
+    /** 카드 한 장을 연다. [only]를 주면 그 언어의 문법만 자세히 본다. */
+    fun open(card: Card, among: List<Card>, only: Lang? = null) {
         resetLangs()
+        onlyLang = only
+        comparedFrom = null
         browseFrom = screen
         browseCards = among
         browseIndex = among.indexOf(card)
@@ -186,8 +225,52 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
 
     fun browse(index: Int) {
         if (index == browseIndex) return
-        openLang = null
+        openLangs = emptySet()
         browseIndex = index.coerceIn(browseCards.indices)
+    }
+
+    fun toggleLang(lang: Lang) {
+        openLangs = if (lang in openLangs) openLangs - lang else openLangs + lang
+    }
+
+    /** 과정에서 견줄 카드를 눌러 열었는지 */
+    val fromLesson get() = browseFrom == Screen.LESSON
+
+    fun compareAll() {
+        comparedFrom = onlyLang
+        onlyLang = null
+    }
+
+    fun openLang(chosen: Lang) {
+        lang = chosen
+        langPart = LangPart.COURSE
+        screen = Screen.LANG
+    }
+
+    fun openLesson(next: Lesson) {
+        if (screen != Screen.LESSON) lessonFrom = if (screen == Screen.QUIZ_DONE) screen else Screen.LANG
+        lang = next.lang
+        lesson = next
+        lessonPicks = emptyMap()
+        lessonSeed = Random.nextInt(1, 1_000_000)
+        saveCourse(course.copy(last = next.id))
+        screen = Screen.LESSON
+    }
+
+    fun answerLesson(quiz: Quiz, choice: Int) {
+        if (quiz.id in lessonPicks) return
+        lessonPicks = lessonPicks + (quiz.id to choice)
+        saveQuiz(quizLog.note(quiz.id, options(quiz, lessonSeed).getOrNull(choice) == quiz.answer))
+    }
+
+    /** 이 과정을 다 배운 것으로 적고, 다음 과정을 연다. 마지막이면 목록으로 간다. */
+    fun finishLesson() {
+        val now = lesson ?: return
+        refreshToday()
+        if (now.id !in course.done) saveCourse(course.copy(done = course.done + (now.id to today)))
+        val all = lessons(now.lang)
+        val next = all.getOrNull(all.indexOf(now) + 1)
+        if (next != null) openLesson(next) else screen = Screen.LANG
     }
 
     /** 한쪽에서 다른 쪽이 보여 주는 언어를 고르면 둘을 맞바꾼다. */
@@ -203,9 +286,20 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
 
     fun quizzesIn(scope: String): List<Quiz> = when (scope) {
         SCOPE_ALL -> quizzes
-        SCOPE_SEEN -> quizzes.filter { it.cardId in study.records }
+        SCOPE_SEEN -> quizzes.filter { it.sourceId in study.records || it.sourceId in course.done }
         SCOPE_MISSED -> missedIds(quizLog).let { missed -> quizzes.filter { it.id in missed } }
-        else -> topics[scope].orEmpty().flatMap { it.quizzes }
+        else -> topics[scope]?.flatMap { it.quizzes } ?: quizzes.filter { it.lang.label == scope }
+    }
+
+    /** 문제가 나온 과정이나 카드의 제목 */
+    fun sourceTitle(quiz: Quiz) = deck.lessonById[quiz.sourceId]?.title ?: card(quiz.sourceId).title
+
+    fun sourceTopic(quiz: Quiz) = deck.lessonById[quiz.sourceId]?.let { "${it.lang.label} 과정" } ?: card(quiz.sourceId).topic
+
+    /** 틀린 문제가 나온 과정이나 카드를 연다. */
+    fun openSource(quiz: Quiz, among: List<Quiz>) {
+        val from = deck.lessonById[quiz.sourceId]
+        if (from != null) openLesson(from) else open(card(quiz.sourceId), among.mapNotNull { deck.cardById[it.sourceId] }.distinct())
     }
 
     fun startQuiz(from: List<Quiz> = quizzesIn(quizScope)) {
@@ -234,7 +328,7 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun go(tab: Screen) {
-        openLang = null
+        openLangs = emptySet()
         checkResult = ""
         if (screen == Screen.QUIZ_DONE) saveQuiz(quizLog.copy(run = null))
         screen = tab
@@ -242,20 +336,25 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
         checkQuietly()
     }
 
-    /** 접은 화면에서 코드 전체를 보고 있었으면 핵심 줄로, 아니면 들어온 화면으로 돌아간다. */
-    fun back(wide: Boolean) = when {
-        openLang != null && !wide -> openLang = null
+    /** 들어온 화면으로 돌아간다. */
+    fun back() = when {
+        screen == Screen.BROWSE && comparedFrom != null -> {
+            onlyLang = comparedFrom
+            comparedFrom = null
+        }
         screen == Screen.BROWSE -> {
-            openLang = null
+            openLangs = emptySet()
             screen = browseFrom
             useWaiting()
         }
+        screen == Screen.LESSON -> screen = lessonFrom
+        screen == Screen.LANG -> go(Screen.LANGS)
         screen == Screen.QUIZ || screen == Screen.QUIZ_DONE -> go(Screen.QUIZZES)
         else -> go(Screen.TODAY)
     }
 
     private fun resetLangs() {
-        openLang = null
+        openLangs = emptySet()
         leftLang = Lang.PYTHON
         rightLang = null
     }
@@ -270,6 +369,11 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
         prefs.edit(commit = true) { putString(QUIZ, encodeQuiz(next)) }
     }
 
+    private fun saveCourse(next: Course) {
+        course = next
+        prefs.edit(commit = true) { putString(COURSE, encodeCourse(next)) }
+    }
+
     private fun saveCheckup(next: Checkup) {
         checkup = next
         prefs.edit(commit = true) { putString(CHECKUP, encodeCheckup(next)) }
@@ -280,6 +384,7 @@ class StudyModel(app: Application) : AndroidViewModel(app) {
         const val STUDY = "study"
         const val QUIZ = "quiz"
         const val CHECKUP = "cards"
+        const val COURSE = "course"
         const val CHECK_EVERY = 12 * 60 * 60 * 1000L
         const val RETRY_AFTER = 5 * 60 * 1000L
     }

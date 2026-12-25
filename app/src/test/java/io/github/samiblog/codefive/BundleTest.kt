@@ -35,6 +35,11 @@ class BundleTest {
         val dir = listOf(File("cards"), File("../cards")).first { it.isDirectory }
         val cards = dir.listFiles()!!.filter { it.name.endsWith(".md") }.map { parseCard(it.name, it.readText().removeSuffix("\n")) }
         assertEquals(cards.inTopicOrder(), deck.cards)
+        val lessons = Lang.entries.flatMap { lang ->
+            File(dir.absoluteFile.parentFile, "lessons/${lang.folder}").listFiles()!!.sorted()
+                .map { parseLesson("${lang.folder}/${it.name}", it.readText().removeSuffix("\n")) }
+        }
+        assertEquals(lessons, deck.lessons.values.flatten())
         val (version, date) = File(dir, "version.txt").readText().trim().split(" ")
         assertEquals(version.toInt(), deck.version)
         assertEquals(LocalDate.parse(date), deck.date)
@@ -53,7 +58,7 @@ class BundleTest {
 
     @Test fun `이 앱보다 새로운 형식은 새 앱이 필요하다고 알린다`() {
         assumeTrue(file != null)
-        assertEquals(Reading.TooNew, readBundle("code-five-cards 2\n앞으로 정할 형식".toByteArray()))
+        assertEquals(Reading.TooNew, readBundle("code-five-cards 3\n앞으로 정할 형식".toByteArray()))
     }
 
     @Test fun `그릴 수 없거나 모르는 내용이 있으면 통째로 거절한다`() {
@@ -68,6 +73,15 @@ class BundleTest {
         assertRefused("### 출력 ", "### 새문제 ")
         assertRefused("- 번호: 1\n", "- 번호: 2\n")
         assertRefused("==> 01-variable.md", "==> ../variable.md")
+        assertRefused("### 자세히\n", "### 자세히\n\n### 자세히\n")
+        assertRefused("### 자세히\n", "### 새 부분\n")
+        assertRefused("\nlessons ", "\nlessons 1")
+        assertRefused("==> python/01-start.md", "==> rust/01-start.md")
+        assertRefused("==> python/01-start.md", "==> python/../01-start.md")
+        assertRefused("### 고르기\n", "### 새문제\n")
+        assertRefused("- 견줄 카드: ", "- 견줄 카드: no-such-card, ")
+        assertRefused("- 견줄 카드: ", "- 새 항목: ")
+        assertRefused("\n## 확인 문제\n", "\n![그림](https://example.com/a.png)\n\n## 확인 문제\n")
         assertRefused("==> 02-", "==> 02-variable.md\n==> 02-")
         assertRefused("\ncards ", "\ncards 1")
         assertRefused("version ", "version -")
@@ -99,6 +113,7 @@ class BundleTest {
 
     @Test fun `확인한 기록과 알리는 글`() {
         val checkup = Checkup(5, true, 20, News(2, 1))
+        assertEquals("형식이 바뀐 새 앱은 옛 기록을 버린다", Checkup(), decodeCheckup("v1 5 true 20 2 1"))
         assertEquals(checkup, decodeCheckup(encodeCheckup(checkup)))
         for (bad in listOf("", "깨진 글", "v1 a b c d e")) assertEquals(Checkup(), decodeCheckup(bad))
         val day = LocalDate.of(2027, 1, 2)
@@ -106,7 +121,9 @@ class BundleTest {
         assertEquals("2026년 12월 24일 카드 · 오늘 확인함", deckLine(some, Checkup(), day, day))
         assertEquals("2026년 12월 24일 카드 · 1월 1일에 확인함", deckLine(some, Checkup(), day.plusDays(3), day.minusDays(1)))
         assertTrue("앱을 새 판으로" in deckLine(some, checkup, day, day))
-        assertEquals("오늘 새 카드 2장을 받고, 1장을 고쳤습니다.", newsLine(checkup, 20))
+        assertEquals("오늘 새 카드 2장을 받고, 카드 1장을 고쳤습니다.", newsLine(checkup, 20))
+        assertEquals("오늘 새 카드 1장, 새 과정 2편을 받았습니다.", newsLine(Checkup(newsDay = 3, news = News(1, 0, 2)), 3))
+        assertEquals("오늘 새 과정 2편을 받고, 카드 1장을 고쳤습니다.", newsLine(Checkup(newsDay = 3, news = News(0, 1, 2)), 3))
         assertEquals("", newsLine(checkup, 21))
         assertFalse(newsLine(Checkup(newsDay = 3, news = News(0, 4)), 3).isEmpty())
     }

@@ -2,7 +2,7 @@
 
 쓰는 법: python tools/emulator_test.py APK-폴더 화면을-담을-폴더 갈래
 폴더에는 old.apk(0.1.1), prev.apk(바로 앞 판), new.apk(새 판), trial.apk(새 판과 같고 카드만 이 컴퓨터에서 받는다)가 있어야 한다.
-갈래: use(덮어 설치, 복습, 퀴즈), cover(접은 화면), inner(펼친 화면), update(끊기거나 망가진 카드 받기), live(GitHub에서 진짜로 받기)
+갈래: use(덮어 설치, 복습, 퀴즈), cover(접은 화면), inner(펼친 화면), lesson-언어(그 언어의 과정과 문법 모음), update(끊기거나 망가진 카드 받기), live(GitHub에서 진짜로 받기)
 폴드 5의 두 화면 크기를 흉내 내므로, 실제 접힘 동작은 폰에서 따로 봐야 한다.
 """
 import http.server
@@ -22,7 +22,10 @@ OLD, PREV, NEW, TRIAL = (str(APKS / f"{n}.apk") for n in ("old", "prev", "new", 
 APP = "io.github.samiblog.codefive"
 COVER, INNER, DENSITY = (904, 2316), (1812, 2176), 420
 CARDS = c.all_cards()
-TOPICS = list(dict.fromkeys(k["주제"] for k in CARDS))
+LESSONS = c.all_lessons()
+# 앱(Card.kt)이 주제를 놓는 순서
+TOPICS = ["변수, 타입, 빈 값", "함수와 흐름", "목록과 사전", "문자열 다루기", "실패 다루기",
+          "클래스와 구조체", "클래스와 상속", "동시에 처리하기", "핵심 라이브러리"]
 CARDS.sort(key=lambda k: TOPICS.index(k["주제"]))
 size = COVER
 passed = []
@@ -148,6 +151,40 @@ def open_first_card():
     tap(CARDS[0]["title"])
 
 
+def swipe(up):
+    """화면의 절반쯤 민다. up이면 아래쪽 글이 올라온다."""
+    x, a, b = size[0] // 2, size[1] * 68 // 100, size[1] * 36 // 100
+    adb("shell", "input", "swipe", str(x), str(a if up else b), str(x), str(b if up else a), "900")
+    time.sleep(0.7)
+
+
+def to_top():
+    for _ in range(2):
+        for _ in range(4):
+            adb("shell", "input", "swipe", str(size[0] // 2), str(size[1] * 30 // 100), str(size[0] // 2), str(size[1] * 80 // 100), "80")
+        time.sleep(1)
+
+
+def read_down(want, what, limit=30):
+    """아래로 밀면서 want의 글을 모두 만나는지 본다."""
+    left, before = [flat(w) for w in want], None
+    for _ in range(limit):
+        seen = nodes()
+        inside(seen)
+        have = [t for t, _ in seen]
+        left = [w for w in left if w not in have]
+        if not left or seen == before:
+            break
+        before = seen
+        swipe(True)
+    need(not left, f"{what}: 보이지 않는 글 {left[:2]}")
+
+
+def detail_texts(v):
+    d = v["detail"]
+    return [plain(n) for n in d["notes"]] + [tabs(d["code"]), d["output"].removeprefix("오류: ")]
+
+
 def browse_narrow():
     open_first_card()
     for i, card in enumerate(CARDS):
@@ -163,21 +200,19 @@ def browse_narrow():
             need(key in have, f"{card['번호']}번 {lang} 핵심 줄이 보여야 함")
         lacks = sum("lack" in v for v in card["langs"].values())
         need(have.count("없음") == lacks, f"{card['번호']}번 ‘없음’ 표시는 {lacks}개여야 함")
-        if card["번호"] in ("20", "29", "40", "43", "49"):
+        if card["번호"] in ("1", "49", "61", "70"):
             for lang, v in card["langs"].items():
                 tap(lang)
-                wait("핵심 보기")
-                time.sleep(0.6)
-                seen = nodes()
-                inside(seen)
-                need(shown_code(v) in [t for t, _ in seen], f"{card['번호']}번 {lang} 코드 전체가 보여야 함")
+                read_down([shown_code(v)] + detail_texts(v), f"{card['번호']}번 {lang} 펼침")
                 if lang == "Go":
-                    shot(f"code-{card['번호']}")
-                tap("핵심 보기")
+                    shot(f"open-{card['번호']}")
+                to_top()
+                tap(lang)
+                need(shown_code(v) not in texts() or shown_code(v) == flat(v["key"]), f"{card['번호']}번 {lang} 다시 접혀야 함")
         if card is not CARDS[-1]:
             tap("다음")
     tap("목록")
-    ok(f"비행기 모드, 접은 화면: 카드 {len(CARDS)}장의 핵심 줄이 모두 보이고, 넘치거나 줄바꿈된 코드가 없음")
+    ok(f"비행기 모드, 접은 화면: 카드 {len(CARDS)}장의 핵심 줄이 모두 보이고, 넘치거나 줄바꿈된 코드가 없음. 언어를 누르면 코드와 자세한 설명이 끝까지 펼쳐짐")
 
 
 def browse_wide():
@@ -202,6 +237,11 @@ def browse_wide():
             need(codes[lang] in [t for t, _ in seen], f"{card['번호']}번 {lang} 코드 전체가 보여야 함")
         if not missing:
             unwrapped(seen, codes.values(), f"{card['번호']}번에")
+        if card["번호"] in ("1", "61"):
+            tap("자세히 ▾")
+            read_down(detail_texts(card["langs"]["Python"]), f"{card['번호']}번 펼친 화면의 자세히")
+            shot(f"inner-open-{card['번호']}")
+            to_top()
         if card is not CARDS[-1]:
             tap("다음")
     tap("목록")
@@ -209,7 +249,18 @@ def browse_wide():
 
 
 def plain(text):
-    return flat(text.replace("`", ""))
+    """화면에 나오는 모양: 코드 표시와 굵은 글자 표시를 뺀다. 코드 안의 별표는 남긴다."""
+    return flat("".join(p if i % 2 else p.replace("**", "") for i, p in enumerate(text.split("`"))))
+
+
+def tabs(code):
+    return code.replace("\t", "    ")
+
+
+def lesson_answer(q):
+    if q["kind"] == "고르기":
+        return plain(q["답"])
+    return "오류가 납니다" if q["답"] == "오류" else flat(q["답"])
 
 
 def right_answer(seen):
@@ -223,6 +274,11 @@ def right_answer(seen):
                 return "오류가 납니다" if q["answer"] == "오류" else q["answer"]
             if q["kind"] == "빈칸" and f"빈칸에 들어갈 {q['lang']} 코드는?" in have and plain(card["하는 일"]) in have:
                 return card["langs"][q["lang"]]["hide"]
+    for lesson in LESSONS:
+        for q in lesson["quiz"]:
+            if f"{lesson['lang']} 과정" in have and (flat(tabs(q["code"])) in have if q.get("code") else plain(q["물음"]) in have):
+                if q["kind"] == "출력" or plain(q["물음"]) in have:
+                    return lesson_answer(q)
     fail("어느 문제인지 찾지 못함")
 
 
@@ -247,6 +303,7 @@ def solve(n, total, how):
         low = min(b[1] for t, b in seen if t == want)
         options = [t for t, b in seen if t and b[1] >= low - 1000]
         others = {plain_option(o) for card in CARDS for q in card["quiz"] for o in q["wrong"]} | set(c.LANGS)
+        others |= {plain(o) if q["kind"] == "고르기" else plain_option(o) for l in LESSONS for q in l["quiz"] for o in q["wrong"]}
         pick = want if how == "정답" else [t for t in options if t in others and t != want][-1]
         b = [b for t, b in seen if t == pick][-1]
         adb("shell", "input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2))
@@ -285,7 +342,7 @@ def use():
     wait("2 / 3")
     adb("install", "-r", NEW)
     code = int(re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", APP))[1])
-    need(code >= 3, f"새 판이 깔려야 함: {code}")
+    need(code >= 4, f"새 판이 깔려야 함: {code}")
     asked = set(re.findall(r"(android\.permission\.\w+)", adb("shell", "dumpsys", "package", APP)))
     need(asked == {"android.permission.INTERNET"}, f"권한은 인터넷 하나여야 함: {asked}")
     launch()
@@ -400,7 +457,7 @@ def cover():
     adb("shell", "settings", "put", "system", "font_scale", "1.3")
     time.sleep(2)
     restart()
-    for tab in ("카드", "퀴즈"):
+    for tab in ("카드", "언어", "퀴즈"):
         tap(tab)
         inside(nodes())
         shot(f"font130-{tab}")
@@ -469,13 +526,14 @@ class Cards(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def bundle(version, change=lambda body: body, extra=()):
+def bundle(version, change=lambda body: body, extra=(), lessons=()):
     """지금 카드로 판 번호가 [version]인 묶음을 만든다. change로 내용을 바꾸고, sha256은 다시 맞춘다."""
     text = bundle_cards.build()
     body = text[: text.rindex("sha256 ")]
     body = re.sub(r"^version .*$", f"version {version}", body, count=1, flags=re.M)
     body = re.sub(r"^date .*$", "date 2026-12-31", body, count=1, flags=re.M)
     body = re.sub(r"^cards .*$", f"cards {len(CARDS) + len(extra)}", body, count=1, flags=re.M) + "".join(extra)
+    body = re.sub(r"^lessons .*$", f"lessons {len(LESSONS) + len(lessons)}", body, count=1, flags=re.M) + "".join(lessons)
     body = change(body)
     return (body + f"sha256 {bundle_cards.hashlib.sha256(body.encode()).hexdigest()}\n").encode()
 
@@ -484,6 +542,12 @@ def extra_card(number):
     first = next(k for k in CARDS if k["번호"] == "1")
     text = (c.ROOT / "cards" / first["file"]).read_text(encoding="utf-8")
     return f"==> {number}-trial-{number}.md\n" + text.replace("- 번호: 1\n", f"- 번호: {number}\n").replace(first["title"], f"시험 카드 {number}", 1)
+
+
+def extra_lesson():
+    last = [l for l in LESSONS if l["lang"] == "Python"][-1]
+    text = (c.ROOT / "lessons" / last["file"]).read_text(encoding="utf-8")
+    return f"==> python/{last['번호'] + 1}-trial.md\n" + text.replace(last["title"], "시험 과정", 1)
 
 
 def airplane(on):
@@ -574,6 +638,7 @@ def update():
         "와이파이 로그인 화면": ("body", "<html>로그인하세요</html>".encode()),
         "한 글자가 달라짐": ("body", good.replace("가격".encode(), "가객".encode(), 1)),
         "앱이 모르는 항목": ("body", bundle(now + 1, lambda b: b.replace("- 가릴 곳: ", "- 새 항목: 값\n- 가릴 곳: ", 1))),
+        "그림이 든 과정": ("body", bundle(now + 1, lambda b: b.replace("\n## 확인 문제\n", "\n![그림](https://example.com/a.png)\n\n## 확인 문제\n", 1))),
         "빠진 언어": ("body", bundle(now + 1, lambda b: re.sub(r"## Dart\n.*?(?=## 눈여겨볼)", "", b, count=1, flags=re.S))),
     }
     for name, (kind, body) in bad.items():
@@ -586,7 +651,7 @@ def update():
     ok(f"끊기거나 망가진 카드 {len(bad)}가지를 모두 버리고, 쓰던 카드와 기록을 지킴")
 
     ask("body", bundle(now), "이미 가장 새 카드입니다.")
-    ask("body", b"code-five-cards 2\nlater\n", "앱을 새 판으로 설치해야")
+    ask("body", b"code-five-cards 3\nlater\n", "앱을 새 판으로 설치해야")
     shot("update-needs-app")
     restart()
     records_kept(total)
@@ -595,7 +660,7 @@ def update():
 
     # 받는 동안 퀴즈를 풀면 푸는 동안에는 카드가 바뀌지 않고, 나온 뒤에 바뀐다.
     second = next(k for k in CARDS if k["번호"] == "2")
-    newer = bundle(now + 1, lambda b: b.replace(f"# {second['title']}\n", "# 고친 카드\n", 1), [extra_card(901)])
+    newer = bundle(now + 1, lambda b: b.replace(f"# {second['title']}\n", "# 고친 카드\n", 1), [extra_card(901)], [extra_lesson()])
     MODE.update(now="slow", body=newer)
     done = MODE["done"]
     tap("새 카드 확인")
@@ -610,13 +675,17 @@ def update():
     solve(2, 10, "정답")
     tap("나가기")
     tap("오늘")
-    look("오늘 새 카드 1장을 받고, 1장을 고쳤습니다.")
+    look("오늘 새 카드 1장, 새 과정 1편을 받고, 카드 1장을 고쳤습니다.")
     wait("보던 카드가 2장 남아 있습니다.")
     wait("고친 카드")
     shot("update-news")
     tap("카드")
     look(f"모두 {total + 1}장입니다")
     look("12월 31일 카드")
+    python = sum(l["lang"] == "Python" for l in LESSONS)
+    tap("언어")
+    wait(f"0 / {python + 1}편")
+    tap("카드")
     wait("3일 뒤 복습")
     shot("update-cards")
     airplane(True)
@@ -658,8 +727,113 @@ def update():
     ok("받아 둔 채 앱이 꺼지면 다음에 열 때 바뀌고, 받는 도중에 꺼지면 쓰던 카드가 남음")
 
 
+def lesson(lang):
+    """한 언어의 과정을 처음부터 끝까지 읽고 풀고, 문법 모음을 연다."""
+    install_new()
+    mine = [l for l in LESSONS if l["lang"] == lang]
+    first_tap("언어", f"0 / {len(mine)}편")
+    shot(f"langs-{lang}")
+    tap(lang)
+    wait("문법 모음")
+    shot(f"course-{lang}")
+    tap(mine[0]["title"])
+    for n, one in enumerate(mine):
+        wait(f"{n + 1} / {len(mine)}")
+        wait(plain(one["title"]))
+        shot(f"lesson-{lang}-{n + 1:02d}")
+        body = [plain(t) for kind, t, _ in one["blocks"] if kind in ("제목", "문단", "항목")]
+        body += [tabs(t) for kind, t, _ in one["blocks"] if kind == "코드"]
+        body += [t.removeprefix("오류: ") for kind, t, _ in one["blocks"] if kind == "출력"]
+        read_down(body, one["file"])
+        for at, q in enumerate(one["quiz"]):
+            solve_inline(one, q, wrong=n == 0 and at == 0)
+        if n == 1:
+            # 문제를 풀다가 펼쳐도 같은 과정이 이어지고, 앱을 껐다 켜면 ‘이어 배우기’로 돌아온다.
+            resize(INNER)
+            wait(f"2 / {len(mine)}")
+            inside(nodes())
+            shot(f"lesson-{lang}-inner")
+            resize(COVER)
+            restart()
+            wait(plain(f"2. {one['title']}"))
+            tap("언어")
+            wait(f"1 / {len(mine)}편")
+            tap(f"{lang} 이어 배우기")
+            wait(f"2 / {len(mine)}")
+        tap("다 배웠음" if n == len(mine) - 1 else "다 배웠음, 다음")
+    wait("언어 목록")
+    need("배움" in texts(), "배운 과정에 표시가 있어야 함")
+    ok(f"{lang}: 과정 {len(mine)}편의 글, 코드, 출력이 모두 보이고 넘치지 않으며, 확인 문제 {sum(len(l['quiz']) for l in mine)}개를 바르게 채점함")
+
+    tap("문법 모음")
+    first = CARDS[0]
+    v = first["langs"][lang]
+    tap(first["title"])
+    read_down([shown_code(v)] + detail_texts(v), f"문법 모음 {lang}")
+    read_down(["다섯 언어로 견주기"], "견주기 단추")
+    tap("다섯 언어로 견주기")
+    wait("Python")
+    wait("Dart")
+    shot(f"compare-{lang}")
+    adb("shell", "input", "keyevent", "BACK")
+    time.sleep(1)
+    need("Python" not in texts() or lang == "Python", "뒤로 가면 한 언어만 보던 화면이어야 함")
+    tap("목록")
+    tap("언어 목록")
+    wait(f"{len(mine)} / {len(mine)}편")
+    restart()
+    tap("언어")
+    wait(f"{len(mine)} / {len(mine)}편")
+    ok(f"{lang}: 문법 모음에서 견주기로 갔다가 돌아오고, 배운 기록이 껐다 켜도 남음")
+
+
+def solve_inline(one, q, wrong):
+    """과정 안의 문제 하나를 찾아 답을 누른다."""
+    want = lesson_answer(q)
+    pick = want if not wrong else plain(q["wrong"][0]) if q["kind"] == "고르기" else plain_option(q["wrong"][0])
+    head = flat(tabs(q["code"])) if q.get("code") else plain(q["물음"])
+    for _ in range(12):
+        seen = nodes()
+        at = [b for t, b in seen if t == head]
+        options = [b for t, b in seen if at and t == pick and b[1] >= at[0][3] - 4]
+        if options and options[0][3] < size[1] * 83 // 100:
+            break
+        swipe(True)
+    else:
+        fail(f"{one['file']}: 문제를 찾지 못함 {head!r}")
+    b = options[0]
+    adb("shell", "input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2))
+    time.sleep(0.5)
+    verdict = "틀렸습니다" if wrong else "맞았습니다"
+    for _ in range(4):
+        seen = nodes()
+        inside(seen)
+        why = [b for t, b in seen if t == plain(q["풀이"])]
+        if why:
+            need(any(t == verdict and b[1] < why[0][1] + 4 for t, b in seen), f"{one['file']}: ‘{verdict}’이 나와야 함")
+            return
+        swipe(True)
+    fail(f"{one['file']}: 풀이가 보이지 않음 {q['풀이'][:30]!r}")
+
+
 def live():
     """진짜 새 판이 진짜 GitHub에서 새 카드를 받는다. new.apk에는 지금 저장소보다 적은 카드가 들어 있어야 한다."""
+    # 앞 판은 카드 대신 ‘앱을 새로 깔라’는 표시를 받고, 새 판을 깔면 그 표시가 사라진다.
+    adb("install", PREV)
+    launch()
+    airplane(False)
+    first_tap("카드", "없는 기능")
+    tap("새 카드 확인")
+    look("앱을 새 판으로 설치해야", tries=60)
+    shot("live-old-app")
+    airplane(True)
+    adb("install", "-r", NEW)
+    launch()
+    first_tap("카드", "없는 기능")
+    look("확인 전")
+    need(not any("앱을 새 판으로" in plain_line(t) for t in texts()), "새 판에서는 표시가 없어야 함")
+    adb("uninstall", APP)
+    ok("0.3.0은 앱을 새로 깔라고 알리고, 새 판을 덮어 깔면 그 표시가 사라짐")
     before_update(NEW)
     tap("카드")
     line = next(t for t in texts() if t.startswith("모두 "))
@@ -690,6 +864,8 @@ def live():
     ok(f"앞 판 위에 깐 새 판이 GitHub에서 새 카드 {len(CARDS) - had}장을 받고, 비행기 모드로 다시 열어도 카드와 기록이 남음")
 
 
-{"use": use, "cover": cover, "inner": inner, "update": update, "live": live}[PART]()
+PARTS = {"use": use, "cover": cover, "inner": inner, "update": update, "live": live}
+PARTS |= {f"lesson-{lang.lower()}": lambda lang=lang: lesson(lang) for lang in c.LANGS}
+PARTS[PART]()
 healthy()
 print(f"\n모두 통과: {len(passed)}가지")
