@@ -792,12 +792,15 @@ def solve_inline(one, q, wrong):
     want = lesson_answer(q)
     pick = want if not wrong else plain(q["wrong"][0]) if q["kind"] == "고르기" else plain_option(q["wrong"][0])
     head = flat(tabs(q["code"])) if q.get("code") else plain(q["물음"])
+    before = None
     for _ in range(12):
         seen = nodes()
         at = [b for t, b in seen if t == head]
         options = [b for t, b in seen if at and t == pick and b[1] >= at[0][3] - 4]
-        if options and options[0][3] < size[1] * 83 // 100:
+        bar = next(b[1] for t, b in seen if t == "목록")
+        if options and (options[0][3] < bar - 60 or seen == before):
             break
+        before = seen
         swipe(True)
     else:
         fail(f"{one['file']}: 문제를 찾지 못함 {head!r}")
