@@ -5,11 +5,11 @@ enum class Tone { KEYWORD, TEXT, NUMBER }
 data class Mark(val start: Int, val end: Int, val tone: Tone)
 
 private val KEYWORDS = mapOf(
-    Lang.PYTHON to "def return if else elif for in is not and or None True False from import try except raise as match case lambda class finally pass async await",
-    Lang.JAVASCRIPT to "const let function return if else for of in switch case default new throw try catch null undefined class extends finally async await break",
-    Lang.KOTLIN to "fun val var return if else for in when null try catch throw is class data enum interface override private operator suspend vararg finally object",
-    Lang.GO to "package import func return if else for range var const switch case default map continue nil type struct interface defer go chan break",
-    Lang.DART to "void final const var return if else for in switch case default null throw try on catch int double String class enum extension implements abstract interface async await finally operator required late break",
+    Lang.PYTHON to "def return if else elif for in is not and or None True False from import try except raise as match case lambda class finally pass async await while with yield nonlocal global break continue",
+    Lang.JAVASCRIPT to "const let function return if else for of in switch case default new throw try catch null undefined class extends finally async await break continue while do static get set super this import export yield typeof instanceof",
+    Lang.KOTLIN to "fun val var return if else for in when null try catch throw is class data enum interface override private operator suspend vararg finally object import open abstract sealed companion init constructor is while do break continue this super",
+    Lang.GO to "package import func return if else for range var const switch case default map continue nil type struct interface defer go chan break select",
+    Lang.DART to "void final const var return if else for in switch case default null throw try on catch int double String class enum extension implements abstract interface async await finally operator required late break continue while do factory get set static mixin with extends sealed super this import yield is bool",
 ).mapValues { it.value.split(" ").toSet() }
 
 private val TOKEN = Regex(
