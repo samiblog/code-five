@@ -11,7 +11,7 @@ on:
         default: "36"
       parts:
         description: 시험할 갈래. live는 cards 브랜치에 new.apk보다 새 카드가 올라가 있을 때만 된다
-        default: '["use", "cover", "inner", "update", "lesson-python", "lesson-javascript", "lesson-kotlin", "lesson-go", "lesson-dart"]'
+        default: '["use", "cover", "inner-1", "inner-2", "update", "lesson-python", "lesson-javascript", "lesson-kotlin", "lesson-go", "lesson-dart"]'
 permissions:
   contents: write
 jobs:

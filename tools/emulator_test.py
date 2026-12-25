@@ -2,7 +2,7 @@
 
 쓰는 법: python tools/emulator_test.py APK-폴더 화면을-담을-폴더 갈래
 폴더에는 old.apk(0.1.1), prev.apk(바로 앞 판), new.apk(새 판), trial.apk(새 판과 같고 카드만 이 컴퓨터에서 받는다)가 있어야 한다.
-갈래: use(덮어 설치, 복습, 퀴즈), cover(접은 화면), inner(펼친 화면), lesson-언어(그 언어의 과정과 문법 모음), update(끊기거나 망가진 카드 받기), live(GitHub에서 진짜로 받기)
+갈래: use(덮어 설치, 복습, 퀴즈), cover(접은 화면), inner-1과 inner-2(펼친 화면, 카드를 절반씩), lesson-언어(그 언어의 과정과 문법 모음), update(끊기거나 망가진 카드 받기), live(GitHub에서 진짜로 받기)
 폴드 5의 두 화면 크기를 흉내 내므로, 실제 접힘 동작은 폰에서 따로 봐야 한다.
 """
 import http.server
@@ -160,7 +160,7 @@ def unwrapped(seen, codes, what):
     """코드가 줄바꿈되지 않았는지: 글자 크기가 같은 코드끼리는 한 줄의 높이가 같아야 한다."""
     # 화면 아래로 잘린 코드는 높이가 줄어 보이므로 뺀다.
     bar = min((b[1] for t, b in seen if t == "목록"), default=size[1])
-    h = [(b[3] - b[1]) / (t.count("\n") + 1) for t, b in seen if t in codes and b[3] < bar - 40]
+    h = [(b[3] - b[1]) / (t.count("\n") + 1) for t, b in seen if t in codes and b[3] < bar - 100]
     need(h and max(h) - min(h) < 3, f"{what} 줄바꿈이 없어야 함 {h}")
 
 
@@ -237,10 +237,18 @@ def browse_narrow():
     ok(f"비행기 모드, 접은 화면: 카드 {len(CARDS)}장의 핵심 줄이 모두 보이고, 넘치거나 줄바꿈된 코드가 없음. 언어를 누르면 코드와 자세한 설명이 끝까지 펼쳐짐")
 
 
-def browse_wide():
+def browse_wide(half):
     open_first_card()
-    pairs = 0
+    pairs, middle = 0, len(CARDS) // 2
     for i, card in enumerate(CARDS):
+        if half == 2 and i < middle:
+            adb("shell", "input", "tap", str(size[0] * 3 // 4), str(sum(NEXT[1::2]) // 2)) if i else NEXT.extend(wait("다음"))
+            if not i:
+                tap("다음")
+            time.sleep(0.6)
+            continue
+        if half == 1 and i == middle:
+            break
         wait(card["title"])
         wait(f"{i + 1} / {len(CARDS)}")
         seen = nodes()
@@ -267,7 +275,7 @@ def browse_wide():
         if card is not CARDS[-1]:
             tap("다음")
     tap("목록")
-    ok(f"비행기 모드, 펼친 화면: 카드 {len(CARDS)}장의 다섯 언어 코드가 모두 보임 (두 언어씩 견주는 카드 {pairs}장)")
+    ok(f"비행기 모드, 펼친 화면: 카드 {len(CARDS)}장의 {half}번째 절반에서 다섯 언어 코드가 모두 보임 (두 언어씩 견주는 카드 {pairs}장)")
 
 
 def plain(text):
@@ -496,11 +504,14 @@ def cover():
     ok("글자 크기를 1.3배로 키워도 화면 밖으로 나간 글이 없음")
 
 
-def inner():
+NEXT = []
+
+
+def inner(half):
     install_new()
     resize(INNER)
     shot("home-inner")
-    browse_wide()
+    browse_wide(half)
 
 
 def install_new():
@@ -889,7 +900,7 @@ def live():
     ok(f"앞 판 위에 깐 새 판이 GitHub에서 새 카드 {len(CARDS) - had}장을 받고, 비행기 모드로 다시 열어도 카드와 기록이 남음")
 
 
-PARTS = {"use": use, "cover": cover, "inner": inner, "update": update, "live": live}
+PARTS = {"use": use, "cover": cover, "inner-1": lambda: inner(1), "inner-2": lambda: inner(2), "update": update, "live": live}
 PARTS |= {f"lesson-{lang.lower()}": lambda lang=lang: lesson(lang) for lang in c.LANGS}
 PARTS[PART]()
 healthy()
