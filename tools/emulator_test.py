@@ -9,9 +9,11 @@ import http.server
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 import bundle_cards
@@ -21,6 +23,24 @@ APKS, SHOTS, PART = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 OLD, PREV, NEW, TRIAL = (str(APKS / f"{n}.apk") for n in ("old", "prev", "new", "trial"))
 APP = "io.github.samiblog.codefive"
 COVER, INNER, DENSITY = (904, 2316), (1812, 2176), 420
+
+
+def from_apk(apk):
+    """시험할 앱에 담긴 카드와 과정을 꺼낸다. 저장소에 더 새로운 카드가 있어도 앱에 든 것과 견준다."""
+    root = Path(tempfile.mkdtemp())
+    with zipfile.ZipFile(apk) as z:
+        for name in z.namelist():
+            m = re.fullmatch(r"assets/(?:(python|javascript|kotlin|go|dart)/)?([\w-]+\.md|version\.txt)", name)
+            if m:
+                to = root / ("lessons/" + m[1] if m[1] else "cards") / m[2]
+                to.parent.mkdir(parents=True, exist_ok=True)
+                to.write_bytes(z.read(name))
+    return root
+
+
+# live는 저장소의 카드를 GitHub에서 받는 시험이라 저장소의 것과 견준다.
+if PART != "live":
+    c.ROOT = from_apk(NEW)
 CARDS = c.all_cards()
 LESSONS = c.all_lessons()
 # 앱(Card.kt)이 주제를 놓는 순서
