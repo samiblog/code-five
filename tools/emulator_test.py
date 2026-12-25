@@ -138,7 +138,9 @@ def inside(seen):
 
 def unwrapped(seen, codes, what):
     """코드가 줄바꿈되지 않았는지: 글자 크기가 같은 코드끼리는 한 줄의 높이가 같아야 한다."""
-    h = [(b[3] - b[1]) / (t.count("\n") + 1) for t, b in seen if t in codes]
+    # 화면 아래로 잘린 코드는 높이가 줄어 보이므로 뺀다.
+    bar = min((b[1] for t, b in seen if t == "목록"), default=size[1])
+    h = [(b[3] - b[1]) / (t.count("\n") + 1) for t, b in seen if t in codes and b[3] < bar - 40]
     need(h and max(h) - min(h) < 3, f"{what} 줄바꿈이 없어야 함 {h}")
 
 
